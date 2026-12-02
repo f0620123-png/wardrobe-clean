@@ -1,0 +1,1362 @@
+From a3260d3d69c5c0ad2f69f9738dc649dd681b3406 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 1 Dec 2026 15:20:12 +0000
+Subject: [PATCH 1/2] Improve wardrobe browsing and outfit creation
+
+---
+ src/App.js       | 468 +++++++++++++++++++++--------------------------
+ src/styles/ui.js |  10 +-
+ src/wardrobe.css | 173 ++++++++++++++++++
+ 3 files changed, 388 insertions(+), 263 deletions(-)
+ create mode 100644 src/wardrobe.css
+
+diff --git a/src/App.js b/src/App.js
+index 3320d18..effe482 100644
+--- a/src/App.js
++++ b/src/App.js
+@@ -1,3 +1,4 @@
++import "./wardrobe.css";
+ import React, { useEffect, useMemo, useRef, useState } from "react";
+ import { saveFullImage, loadFullImage, deleteFullImage } from './db';
+ 
+@@ -107,15 +108,16 @@ function fmtDate(ts) {
+  */
+ // 圖片壓縮工具：將圖片縮小以產生輕量縮圖或傳給 AI 用的高畫質圖
+ function compressImage(base64Str, maxWidth = 300, quality = 0.7) {
+-  return new Promise((resolve) => {
++  return new Promise((resolve, reject) => {
+     const img = new Image();
++    img.onerror = () => reject(new Error("無法讀取這張照片，請改用 JPG、PNG 或 WebP。"));
+     img.onload = () => {
+       const canvas = document.createElement("canvas");
+       const scale = maxWidth / img.width;
+       if (scale >= 1) return resolve(base64Str); // 若圖片已經很小就不處理
+       
+       canvas.width = maxWidth;
+-      canvas.height = img.height * scale;
++      canvas.height = Math.max(1, Math.round(img.height * scale));
+       const ctx = canvas.getContext("2d");
+       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+       resolve(canvas.toDataURL("image/jpeg", quality));
+@@ -472,19 +474,12 @@ export default function App() {
+ 
+   const [showKeyEditor, setShowKeyEditor] = useState(false);
+ 
+-const [bootGateOpen, setBootGateOpen] = useState(() => {
+-  try {
+-    const k = (localStorage.getItem(K.GEMINI_KEY) || "").trim();
+-    const ok = localStorage.getItem(K.GEMINI_OK) === "1";
+-    return !(k && ok);
+-  } catch { return true; }
+-});
+-const [bootGateBusy, setBootGateBusy] = useState(false);
+-const [bootGateAnim, setBootGateAnim] = useState(false);
+-const [bootGateErr, setBootGateErr] = useState("");
+-const [bootKeyInput, setBootKeyInput] = useState(() => {
+-  try { return (localStorage.getItem(K.GEMINI_KEY) || "").trim(); } catch { return ""; }
+-});
++  const [catFilter, setCatFilter] = useState("全部");
++  const [closetQuery, setClosetQuery] = useState("");
++  const [activePicker, setActivePicker] = useState("topId");
++  const [sortMode, setSortMode] = useState("recommended");
++  const [savedMix, setSavedMix] = useState(null);
++
+   const [geminiKey, setGeminiKey] = useState(() => {
+     try { return (localStorage.getItem(K.GEMINI_KEY) || "").trim(); } catch { return ""; }
+   });
+@@ -618,34 +613,12 @@ const [bootKeyInput, setBootKeyInput] = useState(() => {
+     setGeminiKey(k);
+     try {
+       localStorage.setItem(K.GEMINI_KEY, k);
+-      // 設定頁手動更換金鑰時，先清除已驗證旗標，避免舊狀態殘留
+-      if (k) localStorage.removeItem(K.GEMINI_OK);
+-      else localStorage.removeItem(K.GEMINI_OK);
+     } catch {}
+-    alert(k ? "Gemini API Key 已儲存（下次重整會重新驗證）" : "已清除 Gemini API Key");
++    alert(k ? "Gemini API Key 已儲存" : "已清除 Gemini API Key");
+   }
+ 
+   function getActiveGeminiKey() {
+-    // 來源優先順序：ref（最新可用）→ state（已設定）→ draft（設定頁尚未收合）→ boot gate input → localStorage
+-    // 並自動把找到的 key 回寫到 ref，避免不同流程（單張/批量）抓到空值。
+-    try {
+-      const candidates = [
+-        geminiKeyRef.current,
+-        geminiKey,
+-        geminiDraftKey,
+-        bootKeyInput,
+-        localStorage.getItem(K.GEMINI_KEY),
+-      ];
+-      const found = candidates.map((v) => String(v || '').trim()).find(Boolean) || '';
+-      if (found) geminiKeyRef.current = found;
+-      return found;
+-    } catch {
+-      const fallback = [geminiKeyRef.current, geminiKey, geminiDraftKey, bootKeyInput]
+-        .map((v) => String(v || '').trim())
+-        .find(Boolean) || '';
+-      if (fallback) geminiKeyRef.current = fallback;
+-      return fallback;
+-    }
++    return geminiKeyRef.current;
+   }
+ 
+   async function apiPostGemini(payload) {
+@@ -662,39 +635,6 @@ const [bootKeyInput, setBootKeyInput] = useState(() => {
+   }
+ 
+ 
+-async function verifyGeminiKeyForGate(rawKey) {
+-  const key = String(rawKey || "").trim();
+-  if (!key) throw new Error("請先輸入 Gemini API Key");
+-  const res = await fetch("/api/gemini", {
+-    method: "POST",
+-    headers: { "Content-Type": "application/json" },
+-    body: JSON.stringify({ task: "ping", userApiKey: key }),
+-  });
+-  const data = await res.json().catch(() => ({}));
+-  if (!res.ok || data?.ok === false) throw new Error(data?.error || "金鑰驗證失敗");
+-  try {
+-    localStorage.setItem(K.GEMINI_KEY, key);
+-    localStorage.setItem(K.GEMINI_OK, "1");
+-  } catch {}
+-  geminiKeyRef.current = key;
+-  setGeminiKey(key);
+-  setGeminiDraftKey(key);
+-}
+-
+-async function handleBootGateConfirm() {
+-  setBootGateErr("");
+-  setBootGateBusy(true);
+-  try {
+-    await verifyGeminiKeyForGate(bootKeyInput);
+-    setBootGateAnim(true);
+-    setTimeout(() => { setBootGateOpen(false); setBootGateAnim(false); }, 650);
+-  } catch (e) {
+-    setBootGateErr(e?.message || "金鑰驗證失敗");
+-  } finally {
+-    setBootGateBusy(false);
+-  }
+-}
+-
+   function weatherCodeMeta(code, feelsLikeC) {
+     const c = Number(code);
+     let icon = "🌤️";
+@@ -920,7 +860,7 @@ async function handleBootGateConfirm() {
+     setAddStage("idle");
+     setAddImage(null);
+     setAddDraft(null);
+-    setTimeout(() => fileRef.current?.click(), 30);
++    fileRef.current?.click();
+   }
+ 
+   function openBatchImport() {
+@@ -931,8 +871,7 @@ async function handleBootGateConfirm() {
+     setAddStage("batch");
+     setAddImage(null);
+     setAddDraft(null);
+-    // 等隱藏 input 掛載後再觸發，避免手機瀏覽器偶發沒反應
+-    setTimeout(() => fileMultiRef.current?.click(), 60);
++    fileMultiRef.current?.click();
+   }
+ 
+   // 優化：加入 IndexedDB 大圖存儲與 AI 解析
+@@ -944,8 +883,11 @@ async function handleBootGateConfirm() {
+       
+       // 1. 將使用者上傳的檔案轉為 Base64
+       const reader = new FileReader();
+-      reader.readAsDataURL(file);
+-      await new Promise(r => reader.onload = r);
++      await new Promise((resolve, reject) => {
++        reader.onload = resolve;
++        reader.onerror = () => reject(new Error("無法讀取照片"));
++        reader.readAsDataURL(file);
++      });
+       const originalBase64 = reader.result;
+       
+       // 2. 產生雙版本圖片 (這步是瘦身核心！)
+@@ -957,10 +899,17 @@ async function handleBootGateConfirm() {
+ 
+       setAddImage(thumbBase64); // UI 上先預覽小圖
+ 
+-      setAddStage("analyze");
+-      // 3. 把高畫質大圖送給 AI 分析
+-      const j = await apiPostGemini({ task: "vision", imageDataUrl: aiBase64 });
+-      if (j.error && !j.name) throw new Error(j.error);
++      let j = {};
++      if (getActiveGeminiKey()) {
++        setAddStage("analyze");
++        try {
++          j = await apiPostGemini({ task: "vision", imageDataUrl: aiBase64 });
++          if (j.error && !j.name) throw new Error(j.error);
++        } catch {
++          setAddErr("可手動入庫。AI 辨識暫時無法使用，請填寫名稱與分類。");
++          j = {};
++        }
++      }
+ 
+       const newItemId = uid();
+       
+@@ -971,7 +920,7 @@ async function handleBootGateConfirm() {
+       const newItem = {
+         id: newItemId,
+         image: thumbBase64, 
+-        name: j.name || "未命名單品",
++        name: j.name || file.name.replace(/\.[^.]+$/, "") || "未命名單品",
+         category: j.category || "上衣",
+         style: j.style || "極簡",
+         material: j.material || "未知",
+@@ -991,6 +940,7 @@ async function handleBootGateConfirm() {
+     } catch (e) {
+       setAddErr(e.message || "處理失敗");
+       setAddStage("idle");
++      setAddImage(null);
+     } finally {
+       setLoading(false);
+     }
+@@ -1269,7 +1219,11 @@ async function handleBootGateConfirm() {
+     const bottom = outfit?.bottomId ? getItemById(outfit.bottomId) : null;
+     const outer = outfit?.outerId ? getItemById(outfit.outerId) : null;
+     const shoe = outfit?.shoeId ? getItemById(outfit.shoeId) : null;
+-    const acc = (outfit?.accessoryIds || []).map(getItemById).filter(Boolean);
++    const acc = [...new Set([
++      ...(outfit?.accessoryIds || []),
++      ...(outfit?.jewelryIds || []),
++      ...(outfit?.bagIds || []),
++    ])].map(getItemById).filter(Boolean);
+ 
+     const Item = ({ label, item }) => (
+       <div
+@@ -1306,6 +1260,8 @@ async function handleBootGateConfirm() {
+     return (
+       <div>
+         <Item label="上衣" item={top} />
++        {outfit?.innerId && <Item label="內著" item={getItemById(outfit.innerId)} />}
++        {outfit?.hatId && <Item label="帽子" item={getItemById(outfit.hatId)} />}
+         <Item label="下著" item={bottom} />
+         <Item label="外套" item={outer} />
+         <Item label="鞋子" item={shoe} />
+@@ -1695,7 +1651,7 @@ async function handleBootGateConfirm() {
+   function TopBar() {
+     return (
+       <div style={styles.topWrap}>
+-        <div style={styles.topRow}>
++        <div className="wardrobe-top" style={styles.topRow}>
+           <div>
+             <div style={styles.h1}>Wardrobe Genie</div>
+             <div style={styles.sub}>
+@@ -1705,7 +1661,7 @@ async function handleBootGateConfirm() {
+                   {version.vercelEnv}
+                 </>
+               ) : (
+-                "版本資訊載入中…"
++                null
+               )}
+             </div>
+           </div>
+@@ -1918,95 +1874,116 @@ async function handleBootGateConfirm() {
+     );
+   }
+ 
+-  function ClosetPage() {
+-    const cats = ["上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品"];
+-    const [catFilter, setCatFilter] = useState("全部");
+-
+-    const list = useMemo(() => {
+-      const base = closetFiltered;
+-      if (catFilter === "全部") return base;
+-      return base.filter((x) => x.category === catFilter);
+-    }, [closetFiltered, catFilter]);
++  function renderCloset() {
++    const categories = ["全部", "上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品"];
++    const query = closetQuery.trim().toLocaleLowerCase();
++    const visibleItems = closetFiltered.filter((item) => {
++      const category = item.category === "內搭" ? "內著" : item.category;
++      const matchesCategory = catFilter === "全部" || category === catFilter;
++      return matchesCategory && [item.name, category, item.style, item.material, item.location]
++        .some((value) => value.toLocaleLowerCase().includes(query));
++    });
++    const selectedItems = closetSafe.filter((item) => selectedIds.includes(item.id));
+ 
+     return (
+-      <div style={{ padding: "0 16px 18px" }}>
+-        <SectionTitle
+-          title={`衣櫥（${stats.total}）`}
+-          right={
+-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+-              <button style={styles.btn} onClick={() => setSelectedIds([])}>清空勾選</button>
+-              <button style={styles.btn} onClick={openBatchImport}>批量匯入</button>
+-              {selectedIds.length ? ["台北", "新竹", ...customCities.filter((c) => !["台北", "新竹"].includes(c))].slice(0,5).map((c) => <button key={c} style={styles.btnGhost} onClick={() => moveSelectedItemsToCity(c)}>勾選→{c}</button>) : null}
+-              <button style={styles.btnPrimary} onClick={openAdd}>＋ 新衣入庫</button>
++      <main className="closet">
++        <header className="closet-heading">
++          <div>
++            <h1>我的衣櫥</h1>
++            <p>{stats.total} 件單品</p>
++          </div>
++          <div className="closet-actions">
++            <button style={styles.btn} onClick={openBatchImport}>批量匯入</button>
++            <button style={styles.btnPrimary} onClick={openAdd}>新增單品</button>
++          </div>
++        </header>
++
++        {closetSafe.length > 0 && (
++          <div className="closet-controls">
++            <input className="closet-search" type="search" aria-label="搜尋單品" placeholder="搜尋名稱、風格或材質"
++              value={closetQuery} onChange={(event) => setClosetQuery(event.target.value)} />
++            <div className="closet-actions" aria-label="單品分類">
++              {categories.map((category) => (
++                <button key={category} aria-pressed={catFilter === category} style={styles.chip(catFilter === category)}
++                  onClick={() => setCatFilter(category)}>{category}</button>
++              ))}
+             </div>
+-          }
+-        />
+-
+-        <TodayFeedCard />
++          </div>
++        )}
+ 
+-        <div style={{ marginTop: 10, ...styles.card }}>
+-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+-            <button style={styles.chip(catFilter === "全部")} onClick={() => setCatFilter("全部")}>全部</button>
+-            {cats.map((c) => (
+-              <button key={c} style={styles.chip(catFilter === c)} onClick={() => setCatFilter(c)}>{c}</button>
+-            ))}
++        {selectedItems.length > 0 && (
++          <div className="closet-selection">
++            <strong>已選 {selectedItems.length} 件</strong>
++            <button style={styles.btnPrimary} onClick={() => startMixFromCloset(selectedItems)}>用所選單品搭配</button>
++            <button style={styles.btn} onClick={() => setSelectedIds([])}>清除</button>
++            <label>移動到{" "}
++              <select value="" onChange={(event) => moveSelectedItemsToCity(event.target.value)}>
++                <option value="" disabled>選擇地點</option>
++                {[...new Set(["台北", "新竹", ...customCities])].map((city) => <option key={city}>{city}</option>)}
++              </select>
++            </label>
+           </div>
+-          <div style={{ marginTop: 10, fontSize: 13, color: "rgba(0,0,0,0.55)" }}>勾選多件衣物 → 到「自選」請 AI 解析。</div>
+-        </div>
++        )}
+ 
+-        <div style={{ marginTop: 12, display: "grid", gap: 12 }}>
+-          {list.map((x) => (
+-            <div key={x.id} style={styles.card}>
+-              <div style={{ display: "flex", gap: 12 }}>
+-                <div style={{ position: "relative" }}>
+-                  <img 
+-                    src={x.image} 
+-                    alt={x.name}
+-                    onClick={() => handleViewFullImage(x.id, x.image)}
+-                    style={{ cursor: "pointer", width: 92, height: 92, borderRadius: 18, objectFit: "cover", border: "1px solid rgba(0,0,0,0.08)" }} 
+-                  />
+-                  <div style={{ position: "absolute", left: 8, top: 8 }}>
+-                    <input type="checkbox" checked={selectedIds.includes(x.id)} onChange={() => toggleSelect(x.id)} style={{ width: 18, height: 18 }} />
+-                  </div>
++        {visibleItems.length > 0 ? (
++          <div className="closet-grid">
++            {visibleItems.map((item) => (
++              <article key={item.id} className="closet-item">
++                <div className="closet-photo">
++                  <button type="button" aria-label={`查看 ${item.name} 大圖`} disabled={!item.image}
++                    onClick={() => handleViewFullImage(item.id, item.image)}>
++                    {item.image ? <img src={item.image} alt={item.name} loading="lazy" /> : <span>無照片</span>}
++                  </button>
++                  <label className="closet-check">
++                    <input type="checkbox" aria-label={`選取 ${item.name}`} checked={selectedIds.includes(item.id)}
++                      onChange={() => toggleSelect(item.id)} />
++                  </label>
+                 </div>
+-                <div style={{ flex: 1 }}>
+-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
+-                    <div style={{ fontWeight: 1000, fontSize: 16 }}>{x.name}</div>
+-                    <div style={{ display: "flex", gap: 8 }}>
+-                      <button style={styles.btn} onClick={() => openEditItem(x)}>✏️ 編輯</button>
+-                      <button style={styles.btn} onClick={() => moveItem(x.id)}>✈️ {x.location}</button>
+-                      <button style={styles.btn} onClick={() => handleDeleteItem(x.id)}>🗑️</button>
+-                    </div>
++                <div className="closet-item-info">
++                  <h2>{item.name}</h2>
++                  <p>{item.category} · {item.location}</p>
++                  <div className="closet-actions">
++                    <button onClick={() => openEditItem(item)}>編輯</button>
++                    <button onClick={() => moveItem(item.id)}>移動</button>
++                    <button aria-label={`刪除 ${item.name}`} onClick={() => handleDeleteItem(item.id)}>刪除</button>
+                   </div>
+-                  <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)", marginTop: 4 }}>
+-                    {x.category} · {x.style} · {x.material}
+-                  </div>
+-                  <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+-                    {x.colors?.dominant && (
+-                      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+-                        <div style={{ width: 12, height: 12, borderRadius: 6, background: x.colors.dominant, border: "1px solid rgba(0,0,0,0.1)" }} />
+-                      </div>
+-                    )}
+-                    {x.colors?.secondary && (
+-                      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+-                        <div style={{ width: 12, height: 12, borderRadius: 6, background: x.colors.secondary, border: "1px solid rgba(0,0,0,0.1)" }} />
+-                      </div>
+-                    )}
+-                    <div style={{ fontSize: 11, background: "rgba(0,0,0,0.04)", padding: "2px 6px", borderRadius: 8 }}>厚度 {x.thickness}</div>
+-                    {x.temp && <div style={{ fontSize: 11, background: "rgba(0,0,0,0.04)", padding: "2px 6px", borderRadius: 8 }}>{x.temp.min}°C ~ {x.temp.max}°C</div>}
+-                  </div>
+-                  {x.notes && <div style={{ fontSize: 12, color: "rgba(0,0,0,0.65)", marginTop: 6 }}>{x.notes}</div>}
+                 </div>
+-              </div>
+-            </div>
+-          ))}
+-          {list.length === 0 && <div style={{ textAlign: "center", padding: 40, color: "rgba(0,0,0,0.4)" }}>沒有符合的衣物</div>}
+-        </div>
+-        <button style={styles.fabAdd} onClick={openAdd}>＋</button>
+-      </div>
++              </article>
++            ))}
++          </div>
++        ) : (
++          <div className="closet-empty">
++            <h2>{closetSafe.length ? "找不到符合條件的單品" : "從第一件單品開始"}</h2>
++            {closetSafe.length ? <p>試試其他分類、搜尋詞或地點。</p> : <p>拍下常穿的衣服，存進衣櫥後就能開始搭配。</p>}
++            {!closetSafe.length && <button style={styles.btnPrimary} onClick={openAdd}>上傳衣物照片</button>}
++          </div>
++        )}
++
++        <details className="closet-feed">
++          <summary>今日穿搭與天氣建議</summary>
++          {TodayFeedCard()}
++        </details>
++      </main>
+     );
+   }
+ 
++  function startMixFromCloset(items) {
++    const { topId, bottomId, outerId, shoeId } = roughOutfitFromSelected(items);
++    const idsFor = (category) => items.filter((item) => item.category === category).map((item) => item.id);
++    setMixSlots({
++      topId, bottomId, outerId, shoeId,
++      innerId: idsFor("內著")[0] || idsFor("內搭")[0] || null,
++      hatId: idsFor("帽子")[0] || null,
++      bagIds: idsFor("包包"),
++      jewelryIds: idsFor("飾品"),
++      accessoryIds: idsFor("配件"),
++    });
++    setMixExplainResult(null);
++    setSavedMix(null);
++    setQuickFixTarget(null);
++    setActivePicker("topId");
++    setTab("mix");
++  }
+ 
+   function openEditItem(item) {
+     if (!item) return;
+@@ -2049,17 +2026,15 @@ async function handleBootGateConfirm() {
+     setEditDraft(null);
+   }
+ 
+-  function MixPage() {
+-    const [activePicker, setActivePicker] = useState("topId");
+-    const [sortMode, setSortMode] = useState("recommended");
+-    const pickerListRef = useRef(null);
++  const pickerListRef = useRef(null);
+ 
+-    useEffect(() => {
+-      if (quickFixTarget && activePicker === quickFixTarget) {
+-        setTimeout(() => pickerListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+-      }
+-    }, [quickFixTarget, activePicker]);
++  useEffect(() => {
++    if (tab !== "mix" || !quickFixTarget || activePicker !== quickFixTarget) return;
++    const timer = setTimeout(() => pickerListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
++    return () => clearTimeout(timer);
++  }, [tab, quickFixTarget, activePicker]);
+ 
++  function renderMix() {
+     const slotDefs = {
+       upper: [
+         { key: "topId", label: "上衣", categories: ["上衣"], multi: false },
+@@ -2081,7 +2056,7 @@ async function handleBootGateConfirm() {
+     const allSlotDefs = [...slotDefs.upper, ...slotDefs.lower, ...slotDefs.acc];
+     const currentDef = allSlotDefs.find((s) => s.key === activePicker) || allSlotDefs[0];
+     const isQuickFixMode = !!quickFixTarget && activePicker === quickFixTarget;
+-    const pickerItems = useMemo(() => {
++    const pickerItems = (() => {
+       const base = closetFiltered.filter((x) => (currentDef.categories || []).includes(x.category));
+       const ranked = base.map((x) => ({ item: x, score: scoreCandidateForSlot(x, currentDef, { weather: getWeatherPack(mixWeatherMode), occasion: mixOccasion, recentIds: recentWornIds }) }));
+       const sorter = {
+@@ -2090,7 +2065,7 @@ async function handleBootGateConfirm() {
+         style: (a, b) => ((b.item.style ? 1 : 0) - (a.item.style ? 1 : 0)) || b.score - a.score,
+       }[sortMode] || ((a, b) => b.score - a.score);
+       return ranked.sort(sorter).map((x) => x.item);
+-    }, [closetFiltered, currentDef, mixWeatherMode, mixOccasion, recentWornIds, sortMode]);
++    })();
+ 
+     const selectedSlotIds = getMixSelectedIds();
+     const selectedItems = closetSafe.filter((x) => selectedSlotIds.includes(x.id));
+@@ -2152,6 +2127,12 @@ async function handleBootGateConfirm() {
+       );
+     };
+ 
++    const itemIds = new Set(selectedItems.map((item) => item.id));
++    const currentOutfit = Object.fromEntries(Object.entries(mixSlots).map(([key, value]) => [
++      key, Array.isArray(value) ? value.filter((id) => itemIds.has(id)) : (itemIds.has(value) ? value : null),
++    ]));
++    const mixSignature = JSON.stringify([mixOccasion, currentOutfit]);
++
+     return (
+       <div style={{ padding: "0 16px 18px" }}>
+         <SectionTitle
+@@ -2176,6 +2157,23 @@ async function handleBootGateConfirm() {
+           }
+         />
+ 
++        {selectedItems.length > 0 && (
++          <div className="mix-preview">
++            {OutfitPreviewBoard({ title: "搭配預覽", selectedItems })}
++            <div className="closet-actions">
++              <button style={styles.btnPrimary} disabled={savedMix === mixSignature}
++                onClick={() => {
++                  setFavorites((previous) => [{
++                    id: uid(), type: "mix", createdAt: Date.now(),
++                    title: `自選｜${mixOccasion}`, outfit: currentOutfit,
++                  }, ...previous]);
++                  setSavedMix(mixSignature);
++                }}>{savedMix === mixSignature ? "已收藏" : "收藏搭配"}</button>
++              <button style={styles.btn} onClick={() => { setHubSub("favorites"); setTab("hub"); }}>查看收藏</button>
++            </div>
++          </div>
++        )}
++
+         <div style={{ marginTop: 10, ...styles.card }}>
+           <div style={{ fontWeight: 1000, marginBottom: 10 }}>參數</div>
+           <div style={{ display: "grid", gap: 10 }}>
+@@ -2289,11 +2287,6 @@ async function handleBootGateConfirm() {
+             </div>
+           </div>
+ 
+-          <OutfitPreviewBoard
+-            title="自選頁示意圖預覽"
+-            subtitle="依照你目前放進槽位的單品，快速預覽整體排列。"
+-            selectedItems={selectedItems}
+-          />
+ 
+           <div style={styles.card}>
+             <div style={{ fontWeight: 1000, marginBottom: 8 }}>目前已選（{selectedItems.length} 件）</div>
+@@ -2795,24 +2788,7 @@ async function onPickFilesBatch(files) {
+     const list = Array.from(files || []);
+     if (!list.length) return;
+ 
+-    // 先檢查 BYOK（避免跑到一半才失敗）
+-    const key = getActiveGeminiKey();
+-    if (!key) {
+-      setAddOpen(true);
+-      setAddStage("batch");
+-      setAddErr("批量匯入失敗，請先確認 Gemini API Key 已設定且可用。");
+-      setBatchProgress({
+-        total: list.length,
+-        current: 0,
+-        success: 0,
+-        failed: 0,
+-        running: false,
+-        cancelled: false,
+-        firstError: "Gemini API Key 未設定",
+-        currentName: ""
+-      });
+-      return;
+-    }
++    const useAI = Boolean(getActiveGeminiKey());
+ 
+     setAddOpen(true);
+     setAddStage("batch");
+@@ -2870,7 +2846,7 @@ async function onPickFilesBatch(files) {
+         setAddImage(thumbBase64);
+ 
+         // ✅ 與單品入庫一致的 task 名稱：vision
+-        const j = await apiPostGemini({ task: "vision", imageDataUrl: aiBase64 });
++        const j = useAI ? await apiPostGemini({ task: "vision", imageDataUrl: aiBase64 }) : {};
+         if (j.error && !j.name) throw new Error(j.error);
+ 
+         if (batchCancelRef.current) break;
+@@ -2960,33 +2936,14 @@ async function onPickFilesBatch(files) {
+ 
+ return (
+   <ErrorBoundary>
+-  <div style={styles.page}>
+-    {bootGateOpen && (
+-      <div style={{
+-        position: "fixed", inset: 0, zIndex: 12000, background: "linear-gradient(180deg,#f8f4ee 0%, #efe8dd 100%)",
+-        display: "flex", alignItems: "center", justifyContent: "center", padding: 20, opacity: bootGateAnim ? 0 : 1, transition: "opacity .35s ease"
+-      }}>
+-        <div style={{ width: "100%", maxWidth: 420, background: "rgba(255,255,255,0.97)", borderRadius: 24, padding: 18, border: "1px solid rgba(0,0,0,0.08)", boxShadow: "0 20px 60px rgba(0,0,0,0.12)" }}>
+-          <div style={{ fontSize: 28, fontWeight: 1000, lineHeight: 1.05 }}>Wardrobe Genie</div>
+-          <div style={{ marginTop: 6, fontSize: 13, color: "rgba(0,0,0,0.6)" }}>請先驗證 Gemini API Key，再進入主系統。</div>
+-          <div style={{ marginTop: 14, fontSize: 12, fontWeight: 700 }}>Gemini API Key（BYOK）</div>
+-          <input type="password" value={bootKeyInput} onChange={(e) => { setBootKeyInput(e.target.value); setBootGateErr(""); }} placeholder="貼上你的 API Key" style={{ ...styles.input, marginTop: 6, width: "100%" }} />
+-          {!!bootGateErr && <div style={{ marginTop: 8, color: "#d93025", fontSize: 12 }}>{bootGateErr}</div>}
+-          {!bootGateErr && <div style={{ marginTop: 8, color: "rgba(0,0,0,0.55)", fontSize: 11 }}>金鑰只存在你的裝置瀏覽器，不會儲存在 Vercel。</div>}
+-          <button style={{ ...styles.btnPrimary, width: "100%", marginTop: 12 }} onClick={handleBootGateConfirm} disabled={bootGateBusy}>
+-            {bootGateBusy ? "驗證中…" : "驗證並進入"}
+-          </button>
+-        </div>
+-      </div>
+-    )}
++  <div className="wardrobe-shell" style={styles.page}>
++      <TopBar />
+ 
+-      {!bootGateOpen && <TopBar />}
+-
+-      {!bootGateOpen && <div style={{ display: addOpen ? "block" : "none", padding: "0 16px 18px" }}>
++      <div style={{ display: addOpen ? "block" : "none", padding: "0 16px 18px" }}>
+         <SectionTitle
+           title="新衣入庫"
+           right={
+-            <button style={styles.btnGhost} onClick={() => { batchCancelRef.current = true; setAddOpen(false); }}>取消</button>
++            <button style={styles.btnGhost} disabled={loading || batchProgress?.running} onClick={() => setAddOpen(false)}>關閉</button>
+           }
+         />
+ 
+@@ -2999,6 +2956,7 @@ return (
+             if (e.target.files && e.target.files[0]) {
+               onPickFile(e.target.files[0]);
+             }
++            e.target.value = "";
+           }}
+         />
+         <input
+@@ -3016,7 +2974,8 @@ return (
+         {addErr && (() => {
+           const msg = String(addErr || "");
+           const isSuccess = msg.startsWith("批量匯入完成");
+-          const isInfo = isSuccess || msg.startsWith("批量匯入已中止");
++          const isManual = msg.startsWith("可手動入庫");
++          const isInfo = isSuccess || isManual || msg.startsWith("批量匯入已中止");
+           return (
+             <div
+               style={{
+@@ -3028,7 +2987,7 @@ return (
+               }}
+             >
+               <div style={{ fontWeight: 1000, color: isInfo ? "#0f766e" : "red" }}>
+-                {isSuccess ? "匯入完成" : msg.startsWith("批量匯入已中止") ? "已中止" : "發生錯誤"}
++                {isSuccess ? "匯入完成" : isManual ? "手動入庫" : msg.startsWith("批量匯入已中止") ? "已中止" : "發生錯誤"}
+               </div>
+               <div style={{ fontSize: 13, color: "rgba(0,0,0,0.75)", marginTop: 6 }}>{msg}</div>
+             </div>
+@@ -3079,29 +3038,29 @@ return (
+           <div style={{ marginTop: 12, ...styles.card }}>
+             <div style={{ fontWeight: 1000, marginBottom: 8 }}>提示</div>
+             <div style={{ fontSize: 13, color: "rgba(0,0,0,0.65)", lineHeight: 1.5 }}>
+-              選擇照片後會先壓縮再送 AI 分析（大圖會存在底層資料庫，確保流暢）。
++              {geminiKey ? "照片會用 Gemini 辨識，你可以確認後再入庫。" : "上傳照片後可自行填寫名稱與分類。批量匯入會先歸為上衣，之後可編輯。"}
+             </div>
+             <div style={{ marginTop: 12 }}>
+-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={styles.btnPrimary} onClick={() => fileRef.current?.click()}>選擇照片</button><button style={styles.btn} onClick={openBatchImport}>批量匯入（多張）</button></div>
++              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={styles.btnPrimary} disabled={loading || batchProgress?.running} onClick={() => fileRef.current?.click()}>選擇照片</button><button style={styles.btn} disabled={loading || batchProgress?.running} onClick={openBatchImport}>批量匯入（多張）</button></div>
+             </div>
+           </div>
+         )}
+ 
+         {addImage && (
+-          <div style={{ marginTop: 12, display: "flex", gap: 12, alignItems: "flex-start" }}>
++          <div className="upload-review">
+             <img src={addImage} alt="" style={{ width: 132, height: 132, borderRadius: 18, objectFit: "cover", border: "1px solid rgba(0,0,0,0.10)" }} />
+             {addDraft ? (
+               <div style={{ flex: 1 }}>
+                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+-                  <input style={{ ...styles.input, flex: 1 }} value={addDraft.name} onChange={(e) => setAddDraft({ ...addDraft, name: e.target.value })} placeholder="單品名稱" />
++                  <input style={{ ...styles.input, flex: 1 }} value={addDraft.name} onChange={(e) => setAddDraft({ ...addDraft, name: e.target.value })} aria-label="單品名稱" placeholder="單品名稱" />
+                 </div>
+                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+-                  <select style={{ ...styles.input, width: 90 }} value={addDraft.category} onChange={(e) => setAddDraft({ ...addDraft, category: e.target.value })}>
++                  <select style={{ ...styles.input, width: 104 }} aria-label="單品分類" value={addDraft.category} onChange={(e) => setAddDraft({ ...addDraft, category: e.target.value })}>
+                     {["上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品"].map((x) => (
+                       <option key={x} value={x}>{x}</option>
+                     ))}
+                   </select>
+-                  <select style={{ ...styles.input, flex: 1 }} value={addDraft.location} onChange={(e) => setAddDraft({ ...addDraft, location: e.target.value })}>
++                  <select style={{ ...styles.input, flex: 1 }} aria-label="存放地點" value={addDraft.location} onChange={(e) => setAddDraft({ ...addDraft, location: e.target.value })}>
+                     {["台北", "新竹", ...customCities.filter((c) => !["台北","新竹"].includes(c))].map((x) => (
+                       <option key={x} value={x}>{x}</option>
+                     ))}
+@@ -3111,46 +3070,41 @@ return (
+                   <button style={{ ...styles.btnPrimary, width: "100%" }} onClick={confirmAdd}>✓ 確認入庫</button>
+                 </div>
+               </div>
+-            ) : (
++            ) : loading ? (
+               <div style={{ flex: 1, paddingTop: 10 }}>
+                 <div style={{ fontWeight: 1000, fontSize: 16 }}>{addStage === "compress" ? "圖片處理中..." : "AI 智能分析中..."}</div>
+                 <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)", marginTop: 4 }}>請稍候，Genie 正在辨識材質與顏色</div>
+               </div>
+-            )}
++            ) : null}
+           </div>
+         )}
+-      </div>}
++      </div>
+ 
+-      {!bootGateOpen && <div style={{ display: addOpen ? "none" : "block" }}>
+-        {tab === "closet" && <ClosetPage />}
+-        {tab === "mix" && <MixPage />}
++      <div style={{ display: addOpen ? "none" : "block" }}>
++        {tab === "closet" && renderCloset()}
++        {tab === "mix" && renderMix()}
+         {tab === "stylist" && <StylistPage />}
+         {tab === "hub" && <HubPage />}
+         {tab === "settings" && SettingsPage()}
+-      </div>}
++      </div>
++
++      <nav style={styles.nav} aria-label="主要導覽">
++        {[
++          ["closet", "👕", "衣櫥"],
++          ["mix", "🧩", "搭配"],
++          ["stylist", "✨", "造型師"],
++          ["hub", "📚", "收藏與日誌"],
++          ["settings", "⚙️", "設定"],
++        ].map(([key, icon, label]) => (
++          <button key={key} style={styles.navBtn(tab === key)} aria-current={tab === key ? "page" : undefined}
++            disabled={loading || batchProgress?.running}
++            onClick={() => { setAddOpen(false); setTab(key); }}>
++            <span aria-hidden="true" style={styles.navIcon}>{icon}</span>
++            <span style={{ ...styles.navText, display: "block" }}>{label}</span>
++          </button>
++        ))}
++      </nav>
+ 
+-      {!bootGateOpen && <div style={styles.nav}>
+-        <div style={styles.navBtn(tab === "closet")} onClick={() => setTab("closet")}>
+-          <div style={styles.navIcon}>👕</div>
+-          <div style={styles.navText}>衣櫥</div>
+-        </div>
+-        <div style={styles.navBtn(tab === "mix")} onClick={() => setTab("mix")}>
+-          <div style={styles.navIcon}>🧩</div>
+-          <div style={styles.navText}>自選</div>
+-        </div>
+-        <div style={styles.navBtn(tab === "stylist")} onClick={() => setTab("stylist")}>
+-          <div style={styles.navIcon}>✨</div>
+-          <div style={styles.navText}>造型師</div>
+-        </div>
+-        <div style={styles.navBtn(tab === "hub")} onClick={() => setTab("hub")}>
+-          <div style={styles.navIcon}>📚</div>
+-          <div style={styles.navText}>Hub</div>
+-        </div>
+-        <div style={styles.navBtn(tab === "settings")} onClick={() => setTab("settings")}>
+-          <div style={styles.navIcon}>⚙️</div>
+-          <div style={styles.navText}>設定</div>
+-        </div>
+-      </div>}
+ 
+ 
+       {editOpen && editDraft && (
+diff --git a/src/styles/ui.js b/src/styles/ui.js
+index 812d1a7..850dd78 100644
+--- a/src/styles/ui.js
++++ b/src/styles/ui.js
+@@ -1,7 +1,7 @@
+ const styles = {
+   page: {
+     minHeight: "100vh",
+-    background: "linear-gradient(#fbf6ef, #f6f1e8)",
++    background: "#f5f6f2",
+     color: "#1d1d1f",
+     fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, 'Noto Sans TC', sans-serif",
+     paddingBottom: 92
+@@ -56,7 +56,6 @@ const styles = {
+     borderRadius: 14,
+     border: "1px solid rgba(0,0,0,0.12)",
+     background: "rgba(255,255,255,0.9)",
+-    outline: "none",
+     fontSize: 14
+   },
+   textarea: {
+@@ -66,7 +65,6 @@ const styles = {
+     borderRadius: 14,
+     border: "1px solid rgba(0,0,0,0.12)",
+     background: "rgba(255,255,255,0.9)",
+-    outline: "none",
+     fontSize: 14
+   },
+ 
+@@ -82,7 +80,7 @@ const styles = {
+   }),
+   segmentWrap: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" },
+ 
+-  sectionTitleRow: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginTop: 14 },
++  sectionTitleRow: { display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginTop: 14 },
+   sectionTitle: { fontSize: 16, fontWeight: 1000 },
+ 
+   nav: {
+@@ -105,9 +103,9 @@ const styles = {
+     userSelect: "none",
+     cursor: "pointer",
+     textAlign: "center",
+-    padding: "8px 6px",
++    padding: "8px 2px",
+     borderRadius: 16,
+-    marginInline: 6,
++    marginInline: 2,
+     border: active ? "1px solid rgba(107,92,255,0.25)" : "1px solid rgba(0,0,0,0.06)",
+     background: active ? "rgba(107,92,255,0.10)" : "rgba(255,255,255,0.40)",
+     color: active ? "#5b4bff" : "rgba(0,0,0,0.68)"
+diff --git a/src/wardrobe.css b/src/wardrobe.css
+new file mode 100644
+index 0000000..4846260
+--- /dev/null
++++ b/src/wardrobe.css
+@@ -0,0 +1,173 @@
++* { box-sizing: border-box; }
++
++body {
++  margin: 0;
++  background: #f5f6f2;
++}
++
++button, input, select, textarea { font: inherit; }
++button:disabled { cursor: default; opacity: .55; }
++:focus-visible { outline: 3px solid #604dc0; outline-offset: 3px; }
++
++.wardrobe-shell {
++  max-width: 1180px;
++  margin: auto;
++}
++
++.wardrobe-top {
++  flex-wrap: wrap;
++}
++
++.wardrobe-top > div:last-child {
++  flex: 1 1 340px;
++  min-width: 0 !important;
++}
++
++.closet { padding: 12px clamp(16px, 4vw, 48px) 24px; }
++
++.closet-heading {
++  display: flex;
++  justify-content: space-between;
++  align-items: end;
++  flex-wrap: wrap;
++  gap: 16px;
++  padding: 24px 0;
++  border-bottom: 1px solid #dddce4;
++}
++
++.closet-heading h1 {
++  font-size: clamp(2rem, 5vw, 3.5rem);
++  line-height: 1.12;
++  margin: 0;
++  letter-spacing: -.04em;
++}
++
++.closet-heading p, .closet-item p {
++  margin: .45rem 0 0;
++  color: #595765;
++}
++
++.closet-actions {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 8px;
++}
++
++.closet-controls {
++  display: grid;
++  gap: 14px;
++  margin: 20px 0;
++}
++
++.closet-search {
++  width: min(100%, 28rem);
++  padding: 12px 16px;
++  border: 1px solid #ccc9d8;
++  border-radius: 12px;
++  background: white;
++}
++
++.closet-selection {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 10px;
++  padding: 12px;
++  background: #eeebff;
++  border-radius: 12px;
++  margin-bottom: 16px;
++}
++
++.closet-selection select {
++  padding: 7px;
++  border: 1px solid #ccc9d8;
++  border-radius: 8px;
++  background: white;
++}
++
++.closet-grid {
++  display: grid;
++  grid-template-columns: repeat(auto-fill, minmax(min(100%, 180px), 1fr));
++  gap: 14px;
++}
++
++.closet-item {
++  min-width: 0;
++  overflow: hidden;
++  border: 1px solid #dddce4;
++  border-radius: 16px;
++  background: white;
++}
++
++.closet-photo { position: relative; background: #eeedf1; }
++
++.closet-photo > button {
++  display: grid;
++  place-items: center;
++  width: 100%;
++  aspect-ratio: 1;
++  padding: 0;
++  border: 0;
++  background: transparent;
++  cursor: zoom-in;
++}
++
++.closet-photo img { width: 100%; height: 100%; object-fit: contain; }
++
++.closet-check {
++  position: absolute;
++  top: 8px;
++  left: 8px;
++  display: grid;
++  place-items: center;
++  width: 40px;
++  height: 40px;
++  background: white;
++  border-radius: 10px;
++}
++
++.closet-check input { width: 20px; height: 20px; accent-color: #604dc0; }
++.closet-item-info { padding: 12px; }
++.closet-item h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
++.closet-item p { font-size: .875rem; }
++.closet-item .closet-actions { margin-top: 8px; }
++.closet-item-info button {
++  min-height: 36px;
++  padding: 3px 5px;
++  border: 0;
++  background: transparent;
++  color: #4e4195;
++  font-size: .875rem;
++  cursor: pointer;
++}
++
++.closet-empty {
++  margin-top: 20px;
++  padding: clamp(24px, 6vw, 56px) 16px;
++  background: #f0edfa;
++  border-radius: 18px;
++  text-align: center;
++}
++
++.closet-empty h2 { margin: 0; }
++.closet-empty p { color: #595765; }
++.closet-feed { margin-top: 24px; }
++.closet-feed summary { cursor: pointer; font-weight: 700; }
++.mix-preview { margin: 12px 0; }
++.mix-preview > .closet-actions { margin-top: 12px; }
++
++.upload-review {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 12px;
++  align-items: flex-start;
++  margin-top: 12px;
++}
++
++.upload-review > div { min-width: min(100%, 220px); }
++
++@media (max-width: 440px) {
++  .closet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
++  .closet-item-info { padding: 8px; }
++}
+-- 
+2.56.1
+
+
+From 2ff8efa4cbd35152f5d6d26725bee68f1264efa2 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Tue, 1 Dec 2026 15:25:37 +0000
+Subject: [PATCH 2/2] Add ghost mannequin garment photo editing
+
+---
+ api/gemini.js    |  54 ++++++++++++++++++++++
+ src/App.js       | 115 ++++++++++++++++++++++++++++++++++++++---------
+ src/db.js        |  10 +++--
+ src/wardrobe.css |  38 ++++++++++++++++
+ 4 files changed, 192 insertions(+), 25 deletions(-)
+
+diff --git a/api/gemini.js b/api/gemini.js
+index 5ee749d..db00b58 100644
+--- a/api/gemini.js
++++ b/api/gemini.js
+@@ -75,6 +75,51 @@ async function callGenerateContent({ modelName, key, parts }) {
+ }
+ 
+ 
++const MAX_IMAGE_DATA_LENGTH = 3_500_000;
++
++async function generateGarmentPhoto(imageDataUrl, key, res) {
++  const image = typeof imageDataUrl === "string" && imageDataUrl.length <= MAX_IMAGE_DATA_LENGTH
++    ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(imageDataUrl)
++    : null;
++  if (!image) return res.status(400).json({ error: "請提供 JPG、PNG 或 WebP 衣物照片。" });
++
++  const response = await fetch(
++    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent",
++    {
++      method: "POST",
++      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
++      signal: AbortSignal.timeout(45_000),
++      body: JSON.stringify({
++        contents: [{ parts: [
++          { inlineData: { mimeType: image[1], data: image[2] } },
++          { text: "Edit the supplied photo into a front-facing ghost mannequin catalog photograph of the same garment. Remove the original background, hanger, person, hands, and mannequin entirely. Use a clean solid white studio background. Show only the garment, naturally filled out at the shoulders, neckline and sleeves where applicable. Smooth incidental wrinkles and keep natural drape and structural folds. Preserve the original silhouette, proportions, colors, fabric texture, seams, buttons, pockets, patterns, and visible logos. Do not add accessories or invent garment details; keep obscured areas understated. Center the entire garment with breathing room on all sides. Return one image." },
++        ] }],
++        generationConfig: {
++          responseModalities: ["IMAGE"],
++          imageConfig: { aspectRatio: "1:1", imageSize: "1K" },
++        },
++      }),
++    }
++  );
++
++  if (!response.ok) {
++    if (response.status === 429) return res.status(429).json({ error: "Gemini 圖片額度暫時不足，請稍後再試。" });
++    if ([400, 401, 403, 404].includes(response.status)) {
++      return res.status(422).json({ error: "請確認 Gemini 金鑰有權使用圖片生成模型，且帳戶已啟用所需計費。" });
++    }
++    return res.status(502).json({ error: "Gemini 圖片處理暫時無法使用。" });
++  }
++
++  const result = await response.json();
++  const output = result.candidates?.flatMap((candidate) => candidate.content?.parts || [])
++    .map((part) => part.inlineData || part.inline_data)
++    .find((part) => part?.data && /^image\/(jpeg|png|webp)$/.test(part.mimeType || part.mime_type));
++  if (!output || output.data.length > MAX_IMAGE_DATA_LENGTH) {
++    return res.status(502).json({ error: "Gemini 沒有回傳可使用的圖片，請換一張單品照片再試。" });
++  }
++  return res.status(200).json({ imageDataUrl: `data:${output.mimeType || output.mime_type};base64,${output.data}` });
++}
++
+ function profilePromptBlock(profile = {}) {
+   const genderMap = { male: "男性視角", female: "女性視角", other: "中性/其他視角" };
+   const body = [
+@@ -104,6 +149,15 @@ export default async function handler(req, res) {
+ 
+     const taskName = task === 'gapAdvice' ? 'closetGap' : task === 'closet_gap' ? 'closetGap' : task;
+ 
++    if (taskName === "ghostMannequin") {
++      if (req.method !== "POST") return res.status(405).json({ error: "請使用 POST。" });
++      try {
++        return await generateGarmentPhoto(imageDataUrl, KEY, res);
++      } catch {
++        return res.status(502).json({ error: "圖片處理逾時或暫時失敗，請稍後再試。" });
++      }
++    }
++
+     // 1) Discover available models for THIS user's key
+     const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${KEY}`);
+     const listData = await listRes.json();
+diff --git a/src/App.js b/src/App.js
+index effe482..bba7e3e 100644
+--- a/src/App.js
++++ b/src/App.js
+@@ -113,10 +113,10 @@ function compressImage(base64Str, maxWidth = 300, quality = 0.7) {
+     img.onerror = () => reject(new Error("無法讀取這張照片，請改用 JPG、PNG 或 WebP。"));
+     img.onload = () => {
+       const canvas = document.createElement("canvas");
+-      const scale = maxWidth / img.width;
++      const scale = maxWidth / Math.max(img.width, img.height);
+       if (scale >= 1) return resolve(base64Str); // 若圖片已經很小就不處理
+       
+-      canvas.width = maxWidth;
++      canvas.width = Math.max(1, Math.round(img.width * scale));
+       canvas.height = Math.max(1, Math.round(img.height * scale));
+       const ctx = canvas.getContext("2d");
+       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+@@ -543,6 +543,10 @@ export default function App() {
+   const [addOpen, setAddOpen] = useState(false);
+   const [addStage, setAddStage] = useState("idle");
+   const [addImage, setAddImage] = useState(null);
++  const [addOriginal, setAddOriginal] = useState(null);
++  const [ghostImage, setGhostImage] = useState(null);
++  const [useGhostImage, setUseGhostImage] = useState(false);
++  const [ghostError, setGhostError] = useState("");
+   const [addDraft, setAddDraft] = useState(null);
+   const [addErr, setAddErr] = useState("");
+   const [batchProgress, setBatchProgress] = useState(null); // {total,current,success,failed,running,cancelled,firstError,currentName}
+@@ -853,6 +857,7 @@ export default function App() {
+    * ===========
+    */
+   function openAdd() {
++    resetGhostPhoto();
+     batchCancelRef.current = false;
+     setBatchProgress(null);
+     setAddErr("");
+@@ -864,6 +869,7 @@ export default function App() {
+   }
+ 
+   function openBatchImport() {
++    resetGhostPhoto();
+     batchCancelRef.current = false;
+     setBatchProgress(null);
+     setAddErr("");
+@@ -874,11 +880,38 @@ export default function App() {
+     fileMultiRef.current?.click();
+   }
+ 
++  function resetGhostPhoto() {
++    setAddOriginal(null);
++    setGhostImage(null);
++    setUseGhostImage(false);
++    setGhostError("");
++  }
++
++  async function generateGhostPhoto() {
++    if (!addOriginal || loading) return;
++    setLoading(true);
++    setAddStage("ghost");
++    setGhostError("");
++    try {
++      const result = await apiPostGemini({ task: "ghostMannequin", imageDataUrl: addOriginal });
++      if (!result.imageDataUrl) throw new Error("沒有收到處理後的照片。");
++      await compressImage(result.imageDataUrl, 180, 0.5);
++      setGhostImage(result.imageDataUrl);
++      setUseGhostImage(true);
++    } catch (error) {
++      setGhostError(error.message || "照片處理失敗，仍可使用原圖入庫。");
++    } finally {
++      setLoading(false);
++      setAddStage("confirm");
++    }
++  }
++
+   // 優化：加入 IndexedDB 大圖存儲與 AI 解析
+   async function onPickFile(file) {
+     if (loading) return;
+     try {
+       setLoading(true);
++      resetGhostPhoto();
+       setAddErr("");
+       
+       // 1. 將使用者上傳的檔案轉為 Base64
+@@ -911,14 +944,8 @@ export default function App() {
+         }
+       }
+ 
+-      const newItemId = uid();
+-      
+-      // 4. 【重點】將高畫質大圖存入 IndexedDB
+-      await saveFullImage(newItemId, aiBase64); 
+-
+-      // 5. 存入衣服清單狀態 (注意：image 欄位只存縮圖 thumbBase64！)
+       const newItem = {
+-        id: newItemId,
++        id: uid(),
+         image: thumbBase64, 
+         name: j.name || file.name.replace(/\.[^.]+$/, "") || "未命名單品",
+         category: j.category || "上衣",
+@@ -934,6 +961,7 @@ export default function App() {
+         location: location === "全部" ? "台北" : location
+       };
+ 
++      setAddOriginal(aiBase64);
+       setAddDraft(newItem);
+       setAddStage("confirm");
+       
+@@ -946,21 +974,33 @@ export default function App() {
+     }
+   }
+ 
+-  function confirmAdd() {
+-    if (!addDraft) return;
+-    const normalized = normalizeItem({ ...addDraft, location: normalizeCityName(addDraft.location || location || "台北") || "台北" });
+-    setCloset((prev) => [normalized, ...((Array.isArray(prev) ? prev : []).map(normalizeItem))]);
+-    setAddOpen(false);
+-    setAddStage("idle");
+-    setAddDraft(null);
+-    setAddImage(null);
+-    setAddErr("已成功入庫 1 件");
++  async function confirmAdd() {
++    if (!addDraft || !addOriginal || loading) return;
++    setLoading(true);
++    setGhostError("");
++    try {
++      const enhanced = useGhostImage ? ghostImage : null;
++      const image = enhanced ? await compressImage(enhanced, 180, 0.5) : addDraft.image;
++      const normalized = normalizeItem({ ...addDraft, image, hasOriginalPhoto: Boolean(enhanced) });
++      await saveFullImage(normalized.id, enhanced || addOriginal, enhanced ? addOriginal : null);
++      setCloset((prev) => [normalized, ...prev]);
++      setAddOpen(false);
++      setAddStage("idle");
++      setAddDraft(null);
++      setAddImage(null);
++      resetGhostPhoto();
++      setAddErr("已成功入庫 1 件");
++    } catch {
++      setGhostError("無法儲存照片，請確認瀏覽器有足夠的空間後重試。");
++    } finally {
++      setLoading(false);
++    }
+   }
+ 
+   // 查看大圖
+   async function handleViewFullImage(id, fallbackThumb) {
+-    const original = await loadFullImage(id);
+-    setFullViewMode(original || fallbackThumb);
++    const image = await loadFullImage(id);
++    setFullViewMode(image || fallbackThumb);
+   }
+ 
+   // 刪除衣物時，同步刪除大圖
+@@ -1943,6 +1983,7 @@ export default function App() {
+                   <h2>{item.name}</h2>
+                   <p>{item.category} · {item.location}</p>
+                   <div className="closet-actions">
++                    {item.hasOriginalPhoto && <button onClick={() => handleViewFullImage(`${item.id}:original`, item.image)}>看原圖</button>}
+                     <button onClick={() => openEditItem(item)}>編輯</button>
+                     <button onClick={() => moveItem(item.id)}>移動</button>
+                     <button aria-label={`刪除 ${item.name}`} onClick={() => handleDeleteItem(item.id)}>刪除</button>
+@@ -3046,9 +3087,38 @@ return (
+           </div>
+         )}
+ 
++        {addDraft && (
++          <section className="ghost-photo" aria-label="衣物照片處理">
++            <h2>幽靈模特</h2>
++            <p>移除拍攝背景、整理明顯皺摺，讓衣服呈現自然撐起的效果。</p>
++            {ghostImage ? (
++              <div className="ghost-photo-options" role="group" aria-label="選擇入庫照片">
++                {[
++                  [false, "使用原圖", addOriginal],
++                  [true, "使用幽靈模特圖", ghostImage],
++                ].map(([enhanced, label, source]) => (
++                  <button key={label} type="button" aria-pressed={useGhostImage === enhanced} disabled={loading}
++                    onClick={() => setUseGhostImage(enhanced)}>
++                    <img src={source} alt={label} />
++                    <span>{label}{useGhostImage === enhanced ? "（已選）" : ""}</span>
++                  </button>
++                ))}
++              </div>
++            ) : geminiKey ? (
++              <button style={styles.btn} disabled={loading} onClick={generateGhostPhoto}>
++                {addStage === "ghost" ? "正在處理圖片…" : "生成幽靈模特圖"}
++              </button>
++            ) : (
++              <p>在「設定」填入可使用圖片生成的 Gemini API Key 即可啟用。這次也可以直接用原圖入庫。</p>
++            )}
++            {ghostImage && <p>請確認印花、鈕扣和剪裁是否符合原衣。使用處理圖時，衣櫥也會保留原圖。</p>}
++            {ghostError && <p role="alert">{ghostError}</p>}
++          </section>
++        )}
++
+         {addImage && (
+           <div className="upload-review">
+-            <img src={addImage} alt="" style={{ width: 132, height: 132, borderRadius: 18, objectFit: "cover", border: "1px solid rgba(0,0,0,0.10)" }} />
++            {!ghostImage && <img src={addImage} alt="上傳的衣物" style={{ width: 132, height: 132, borderRadius: 18, objectFit: "cover", border: "1px solid rgba(0,0,0,0.10)" }} />}
+             {addDraft ? (
+               <div style={{ flex: 1 }}>
+                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+@@ -3067,7 +3137,7 @@ return (
+                   </select>
+                 </div>
+                 <div style={{ marginTop: 8 }}>
+-                  <button style={{ ...styles.btnPrimary, width: "100%" }} onClick={confirmAdd}>✓ 確認入庫</button>
++                  <button style={{ ...styles.btnPrimary, width: "100%" }} onClick={confirmAdd} disabled={loading}>✓ 確認入庫</button>
+                 </div>
+               </div>
+             ) : loading ? (
+@@ -3286,6 +3356,7 @@ function normalizeItem(item) {
+       : /(內搭|內著|發熱衣)/.test(rawCat) ? "內著"
+       : "上衣");
+   return {
++    hasOriginalPhoto: it.hasOriginalPhoto === true,
+     id: it.id || uid(),
+     image: typeof it.image === "string" ? it.image : "",
+     name: String(it.name || "未命名單品"),
+diff --git a/src/db.js b/src/db.js
+index 410f1d3..9d8ba2e 100644
+--- a/src/db.js
++++ b/src/db.js
+@@ -15,11 +15,13 @@ export function openDB() {
+ }
+ 
+ // 儲存大圖 (原圖)
+-export async function saveFullImage(id, base64) {
++export async function saveFullImage(id, base64, original = null) {
+   const db = await openDB();
+   return new Promise((resolve, reject) => {
+     const tx = db.transaction(STORE_NAME, "readwrite");
+-    tx.objectStore(STORE_NAME).put(base64, id);
++    const store = tx.objectStore(STORE_NAME);
++    store.put(base64, id);
++    if (original) store.put(original, `${id}:original`);
+     tx.oncomplete = () => resolve();
+     tx.onerror = () => reject(tx.error);
+   });
+@@ -41,7 +43,9 @@ export async function deleteFullImage(id) {
+   const db = await openDB();
+   return new Promise((resolve, reject) => {
+     const tx = db.transaction(STORE_NAME, "readwrite");
+-    tx.objectStore(STORE_NAME).delete(id);
++    const store = tx.objectStore(STORE_NAME);
++    store.delete(id);
++    store.delete(`${id}:original`);
+     tx.oncomplete = () => resolve();
+     tx.onerror = () => reject(tx.error);
+   });
+diff --git a/src/wardrobe.css b/src/wardrobe.css
+index 4846260..b911b00 100644
+--- a/src/wardrobe.css
++++ b/src/wardrobe.css
+@@ -171,3 +171,41 @@ button:disabled { cursor: default; opacity: .55; }
+   .closet-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+   .closet-item-info { padding: 8px; }
+ }
++
++.ghost-photo {
++  margin-top: 16px;
++  padding: 16px;
++  border-radius: 16px;
++  border: 1px solid #dddce4;
++  background: white;
++}
++.ghost-photo h2 { margin: 0; font-size: 1.15rem; }
++.ghost-photo p { margin: 8px 0 12px; color: #595765; }
++.ghost-photo [role="alert"] { color: #a22727; }
++.ghost-photo-options {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 10px;
++  max-width: 560px;
++}
++.ghost-photo-options button {
++  padding: 6px;
++  border: 2px solid #dddce4;
++  border-radius: 12px;
++  background: white;
++  color: inherit;
++  cursor: pointer;
++}
++.ghost-photo-options button[aria-pressed="true"] {
++  border-color: #604dc0;
++  background: #eeebff;
++}
++.ghost-photo-options img {
++  display: block;
++  width: 100%;
++  aspect-ratio: 1;
++  object-fit: contain;
++  background: white;
++  border-radius: 7px;
++}
++.ghost-photo-options span { display: block; padding: 6px 2px; }
+-- 
+2.56.1
+

@@ -1,7 +1,7 @@
 const styles = {
   page: {
     minHeight: "100vh",
-    background: "linear-gradient(#fbf6ef, #f6f1e8)",
+    background: "#f5f6f2",
     color: "#1d1d1f",
     fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, 'Noto Sans TC', sans-serif",
     paddingBottom: 92
@@ -56,7 +56,6 @@ const styles = {
     borderRadius: 14,
     border: "1px solid rgba(0,0,0,0.12)",
     background: "rgba(255,255,255,0.9)",
-    outline: "none",
     fontSize: 14
   },
   textarea: {
@@ -66,7 +65,6 @@ const styles = {
     borderRadius: 14,
     border: "1px solid rgba(0,0,0,0.12)",
     background: "rgba(255,255,255,0.9)",
-    outline: "none",
     fontSize: 14
   },
 
@@ -82,7 +80,7 @@ const styles = {
   }),
   segmentWrap: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" },
 
-  sectionTitleRow: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginTop: 14 },
+  sectionTitleRow: { display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginTop: 14 },
   sectionTitle: { fontSize: 16, fontWeight: 1000 },
 
   nav: {
@@ -105,9 +103,9 @@ const styles = {
     userSelect: "none",
     cursor: "pointer",
     textAlign: "center",
-    padding: "8px 6px",
+    padding: "8px 2px",
     borderRadius: 16,
-    marginInline: 6,
+    marginInline: 2,
     border: active ? "1px solid rgba(107,92,255,0.25)" : "1px solid rgba(0,0,0,0.06)",
     background: active ? "rgba(107,92,255,0.10)" : "rgba(255,255,255,0.40)",
     color: active ? "#5b4bff" : "rgba(0,0,0,0.68)"

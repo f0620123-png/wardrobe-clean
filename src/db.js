@@ -15,11 +15,14 @@ export function openDB() {
 }
 
 // 儲存大圖 (原圖)
-export async function saveFullImage(id, base64) {
+export async function saveFullImage(id, base64, original = null) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).put(base64, id);
+    const store = tx.objectStore(STORE_NAME);
+    store.put(base64, id);
+    if (original) store.put(original, `${id}:original`);
+    else store.delete(`${id}:original`);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });
@@ -41,7 +44,9 @@ export async function deleteFullImage(id) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, "readwrite");
-    tx.objectStore(STORE_NAME).delete(id);
+    const store = tx.objectStore(STORE_NAME);
+    store.delete(id);
+    store.delete(`${id}:original`);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
   });

@@ -75,6 +75,51 @@ async function callGenerateContent({ modelName, key, parts }) {
 }
 
 
+const MAX_IMAGE_DATA_LENGTH = 3_500_000;
+
+async function generateGarmentPhoto(imageDataUrl, key, res) {
+  const image = typeof imageDataUrl === "string" && imageDataUrl.length <= MAX_IMAGE_DATA_LENGTH
+    ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(imageDataUrl)
+    : null;
+  if (!image) return res.status(400).json({ error: "請提供 JPG、PNG 或 WebP 衣物照片。" });
+
+  const response = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      signal: AbortSignal.timeout(45_000),
+      body: JSON.stringify({
+        contents: [{ parts: [
+          { inlineData: { mimeType: image[1], data: image[2] } },
+          { text: "Edit the supplied photo into a front-facing ghost mannequin catalog photograph of the same garment. Remove the original background, hanger, person, hands, and mannequin entirely. Use a clean solid white studio background. Show only the garment, naturally filled out at the shoulders, neckline and sleeves where applicable. Smooth incidental wrinkles and keep natural drape and structural folds. Preserve the original silhouette, proportions, colors, fabric texture, seams, buttons, pockets, patterns, and visible logos. Do not add accessories or invent garment details; keep obscured areas understated. Center the entire garment with breathing room on all sides. Return one image." },
+        ] }],
+        generationConfig: {
+          responseModalities: ["IMAGE"],
+          imageConfig: { aspectRatio: "1:1", imageSize: "1K" },
+        },
+      }),
+    }
+  );
+
+  if (!response.ok) {
+    if (response.status === 429) return res.status(429).json({ error: "Gemini 圖片額度暫時不足，請稍後再試。" });
+    if ([400, 401, 403, 404].includes(response.status)) {
+      return res.status(422).json({ error: "請確認 Gemini 金鑰有權使用圖片生成模型，且帳戶已啟用所需計費。" });
+    }
+    return res.status(502).json({ error: "Gemini 圖片處理暫時無法使用。" });
+  }
+
+  const result = await response.json();
+  const output = result.candidates?.flatMap((candidate) => candidate.content?.parts || [])
+    .map((part) => part.inlineData || part.inline_data)
+    .find((part) => part?.data && /^image\/(jpeg|png|webp)$/.test(part.mimeType || part.mime_type));
+  if (!output || output.data.length > MAX_IMAGE_DATA_LENGTH) {
+    return res.status(502).json({ error: "Gemini 沒有回傳可使用的圖片，請換一張單品照片再試。" });
+  }
+  return res.status(200).json({ imageDataUrl: `data:${output.mimeType || output.mime_type};base64,${output.data}` });
+}
+
 function profilePromptBlock(profile = {}) {
   const genderMap = { male: "男性視角", female: "女性視角", other: "中性/其他視角" };
   const body = [
@@ -103,6 +148,15 @@ export default async function handler(req, res) {
     } = req.body || {};
 
     const taskName = task === 'gapAdvice' ? 'closetGap' : task === 'closet_gap' ? 'closetGap' : task;
+
+    if (taskName === "ghostMannequin") {
+      if (req.method !== "POST") return res.status(405).json({ error: "請使用 POST。" });
+      try {
+        return await generateGarmentPhoto(imageDataUrl, KEY, res);
+      } catch {
+        return res.status(502).json({ error: "圖片處理逾時或暫時失敗，請稍後再試。" });
+      }
+    }
 
     // 1) Discover available models for THIS user's key
     const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${KEY}`);

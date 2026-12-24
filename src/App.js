@@ -1,3 +1,6 @@
+import { Collection, Statistics, OutfitCollage, SampleLooks } from "./components/Collection";
+import { Navigation, Week } from "./components/Navigation";
+import { Trash2, ImagePlus } from "lucide-react";
 import Turntable from "./components/Turntable";
 import {Studio, RemoveBackground} from "./components/Studio";
 import "./wardrobe.css";
@@ -16,7 +19,7 @@ class ErrorBoundary extends React.Component {
             <div style={{fontSize:22, fontWeight:1000}}>頁面發生錯誤</div>
             <div style={{marginTop:8, color:'rgba(0,0,0,0.68)', lineHeight:1.6}}>請重新整理。若是在批量匯入後發生，通常是某筆單品資料不完整。這版已加入資料自動修復與防呆。</div>
             <div style={{marginTop:12, padding:12, borderRadius:12, background:'rgba(0,0,0,0.04)', fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize:12}}>{this.state.message}</div>
-            <button onClick={() => window.location.reload()} style={{marginTop:14, padding:'10px 14px', borderRadius:14, border:'none', background:'linear-gradient(90deg,#6b5cff,#8b7bff)', color:'#fff', fontWeight:900, cursor:'pointer'}}>重新整理</button>
+            <button onClick={() => window.location.reload()} style={{marginTop:14, padding:'10px 14px', borderRadius:14, border:'none', background:'#805e50', color:'#fff', fontWeight:900, cursor:'pointer'}}>重新整理</button>
           </div>
         </div>
       );
@@ -310,25 +313,12 @@ function scoreCandidateForSlot(item, slotDef, ctx = {}) {
  * ===========
  */
 const styles = {
-  page: {
-    minHeight: "100vh",
-    background: "linear-gradient(#fbf6ef, #f6f1e8)",
-    color: "#1d1d1f",
-    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, 'Noto Sans TC', sans-serif",
-    paddingBottom: 92
-  },
-
-  topWrap: { padding: "14px 16px 8px" },
-  topRow: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 },
-  h1: { fontSize: 22, margin: 0, letterSpacing: 0.2, fontWeight: 1000 },
-  sub: { color: "rgba(0,0,0,0.55)", fontSize: 12, marginTop: 6, lineHeight: 1.25 },
-
   card: {
     background: "rgba(255,255,255,0.72)",
     border: "1px solid rgba(0,0,0,0.06)",
-    borderRadius: 18,
-    padding: 14,
-    boxShadow: "0 10px 30px rgba(0,0,0,0.05)",
+    borderRadius: 24,
+    padding: 20,
+    boxShadow: "0 5px 24px rgba(80,50,20,0.04)",
     transition: "transform 0.2s ease, box-shadow 0.2s ease",
     WebkitBackdropFilter: "blur(10px)",
     backdropFilter: "blur(10px)"
@@ -347,9 +337,9 @@ const styles = {
     borderRadius: 16,
     border: "none",
     color: "white",
-    background: "linear-gradient(90deg,#6b5cff,#8b7bff)",
+    background: "#805e50",
     cursor: "pointer",
-    fontWeight: 900
+    fontWeight: 700
   },
   btnGhost: {
     padding: "10px 12px",
@@ -357,7 +347,7 @@ const styles = {
     border: "1px solid rgba(0,0,0,0.10)",
     background: "rgba(255,255,255,0.55)",
     cursor: "pointer",
-    fontWeight: 800,
+    fontWeight: 650,
     color: "rgba(0,0,0,0.75)"
   },
 
@@ -384,77 +374,30 @@ const styles = {
   chip: (active) => ({
     padding: "8px 12px",
     borderRadius: 999,
-    border: active ? "1px solid rgba(107,92,255,0.25)" : "1px solid rgba(0,0,0,0.10)",
-    background: active ? "rgba(107,92,255,0.12)" : "rgba(255,255,255,0.6)",
+    border: active ? "1px solid rgba(140,103,83,0.25)" : "1px solid rgba(0,0,0,0.10)",
+    background: active ? "rgba(140,103,83,0.12)" : "rgba(255,255,255,0.6)",
     cursor: "pointer",
-    fontWeight: 900,
+    fontWeight: 700,
     fontSize: 13,
-    color: active ? "#5b4bff" : "rgba(0,0,0,0.70)"
+    color: active ? "#794b37" : "rgba(0,0,0,0.70)"
   }),
   segmentWrap: { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" },
 
   sectionTitleRow: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, marginTop: 14 },
-  sectionTitle: { fontSize: 16, fontWeight: 1000 },
-
-  nav: {
-    position: "fixed",
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: 78,
-    background: "rgba(255,255,255,0.82)",
-    borderTop: "1px solid rgba(0,0,0,0.06)",
-    backdropFilter: "blur(16px)",
-    WebkitBackdropFilter: "blur(16px)",
-    display: "grid",
-    gridTemplateColumns: "repeat(5, 1fr)",
-    alignItems: "center",
-    padding: "10px 10px",
-    zIndex: 50
-  },
-  navBtn: (active) => ({
-    userSelect: "none",
-    cursor: "pointer",
-    textAlign: "center",
-    padding: "8px 6px",
-    borderRadius: 16,
-    marginInline: 6,
-    border: active ? "1px solid rgba(107,92,255,0.25)" : "1px solid rgba(0,0,0,0.06)",
-    background: active ? "rgba(107,92,255,0.10)" : "rgba(255,255,255,0.40)",
-    color: active ? "#5b4bff" : "rgba(0,0,0,0.68)"
-  }),
-  navIcon: { fontSize: 18, fontWeight: 1000, lineHeight: 1 },
-  navText: { marginTop: 4, fontSize: 11, fontWeight: 900 },
+  sectionTitle: { fontSize: 16, fontWeight: 750 },
 
   label: {
     fontSize: 12,
-    fontWeight: 800,
+    fontWeight: 650,
     marginBottom: 6,
     color: "rgba(0,0,0,0.65)"
   },
 
-  fabAdd: {
-    position: "fixed",
-    right: 16,
-    bottom: "calc(84px + env(safe-area-inset-bottom, 0px))",
-    width: 58,
-    height: 58,
-    borderRadius: 999,
-    border: "none",
-    background: "linear-gradient(90deg,#6b5cff,#8b7bff)",
-    color: "#fff",
-    fontSize: 30,
-    fontWeight: 1000,
-    lineHeight: 1,
-    boxShadow: "0 10px 24px rgba(107,92,255,0.35)",
-    zIndex: 60,
-    cursor: "pointer"
-  },
 };
 
 function SectionTitle({ title, right }) {
   return (
-    <div style={styles.sectionTitleRow}>
+    <div className="section-header" style={styles.sectionTitleRow}>
       <div style={styles.sectionTitle}>{title}</div>
       {right}
     </div>
@@ -499,7 +442,7 @@ export default function App() {
   });
   const [weatherLoading, setWeatherLoading] = useState(false);
 
-  const contentPad = "0 16px 18px";
+  const contentPad = "0 0 18px";
   const isPhone = typeof window !== "undefined" ? window.innerWidth <= 768 : true;
 
   const [closet, setCloset] = useState(() => loadJson(K.CLOSET, []).map(normalizeItem));
@@ -564,6 +507,7 @@ export default function App() {
 
   // ================= 新增的大圖預覽狀態 =================
   const [fullViewMode, setFullViewMode] = useState(null);
+  useEffect(()=>{window.scrollTo(0,0);},[tab,addOpen]);
   // ======================================================
 
   const styleMemory = useMemo(() => buildStyleMemory({ favorites, notes, closet }), [favorites, notes, closet]);
@@ -842,16 +786,7 @@ export default function App() {
   const closetFiltered = useMemo(() => {
     if (location === "全部") return closetSafe;
     return closetSafe.filter((x) => x.location === location);
-  }, [closet, location]);
-
-  const stats = useMemo(() => {
-    const c = closetFiltered;
-    const byCat = {};
-    c.forEach((x) => {
-      byCat[x.category] = (byCat[x.category] || 0) + 1;
-    });
-    return { total: c.length, byCat };
-  }, [closetFiltered]);
+  }, [closetSafe, location]);
 
   /**
    * ===========
@@ -863,6 +798,8 @@ export default function App() {
     batchCancelRef.current = false;
     setBatchProgress(null);
     setAddErr("");
+    setCatFilter("全部");
+    setClosetQuery("");
     setAddOpen(true);
     setAddStage("idle");
     setAddImage(null);
@@ -875,6 +812,8 @@ export default function App() {
     batchCancelRef.current = false;
     setBatchProgress(null);
     setAddErr("");
+    setCatFilter("全部");
+    setClosetQuery("");
     setAddOpen(true);
     setAddStage("batch");
     setAddImage(null);
@@ -1001,7 +940,7 @@ export default function App() {
 
   // 查看大圖
   async function handleViewFullImage(id, fallbackThumb) {
-    const image = await loadFullImage(id);
+    const image = await loadFullImage(id).catch(()=>null);
     setFullViewMode(image || fallbackThumb);
   }
 
@@ -1278,7 +1217,7 @@ export default function App() {
           borderBottom: "1px solid rgba(0,0,0,0.06)"
         }}
       >
-        <div style={{ fontWeight: 900, width: 66, color: "rgba(0,0,0,0.55)" }}>{label}</div>
+        <div style={{ fontWeight: 700, width: 66, color: "rgba(0,0,0,0.55)" }}>{label}</div>
         <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 10 }}>
           {item?.image ? (
             <img
@@ -1290,7 +1229,7 @@ export default function App() {
             <div style={{ width: 38, height: 38, borderRadius: 12, background: "rgba(0,0,0,0.06)" }} />
           )}
           <div style={{ lineHeight: 1.15 }}>
-            <div style={{ fontWeight: 1000 }}>{item?.name || "（缺）"}</div>
+            <div style={{ fontWeight: 750 }}>{item?.name || "（缺）"}</div>
             <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)" }}>
               {item ? `${item.category}｜${item.location}` : "衣櫥不足或未選擇"}
             </div>
@@ -1301,14 +1240,14 @@ export default function App() {
 
     return (
       <div>
-        <Item label="上衣" item={top} />
+        {outfit?.topId && <Item label="上衣" item={top} />}
         {outfit?.innerId && <Item label="內著" item={getItemById(outfit.innerId)} />}
         {outfit?.hatId && <Item label="帽子" item={getItemById(outfit.hatId)} />}
-        <Item label="下著" item={bottom} />
-        <Item label="外套" item={outer} />
-        <Item label="鞋子" item={shoe} />
+        {outfit?.bottomId && <Item label="下著" item={bottom} />}
+        {outfit?.outerId && <Item label="外套" item={outer} />}
+        {outfit?.shoeId && <Item label="鞋子" item={shoe} />}
         <div style={{ paddingTop: 10 }}>
-          <div style={{ fontWeight: 900, color: "rgba(0,0,0,0.55)", marginBottom: 8 }}>配件</div>
+          <div style={{ fontWeight: 700, color: "rgba(0,0,0,0.55)", marginBottom: 8 }}>配件</div>
           {acc.length ? (
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {acc.map((x) => (
@@ -1325,7 +1264,7 @@ export default function App() {
                   }}
                 >
                   <img src={x.image} alt="" style={{ width: 28, height: 28, borderRadius: 10, objectFit: "cover" }} />
-                  <div style={{ fontWeight: 1000, fontSize: 13 }}>{x.name}</div>
+                  <div style={{ fontWeight: 750, fontSize: 13 }}>{x.name}</div>
                 </div>
               ))}
             </div>
@@ -1490,12 +1429,12 @@ export default function App() {
         <div style={{ position: "absolute", top, left, width: size, textAlign: "center", zIndex: 9 }}>
           <div style={{
             width: size, height: size, borderRadius: 14, overflow: "hidden",
-            border: ring ? "2px solid rgba(107,92,255,0.35)" : "1px solid rgba(0,0,0,0.10)",
+            border: ring ? "2px solid rgba(140,103,83,0.35)" : "1px solid rgba(0,0,0,0.10)",
             background: "#fff", boxShadow: "0 4px 12px rgba(0,0,0,0.10)"
           }}>
             <img src={item.image} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           </div>
-          <div style={{ marginTop: 4, fontSize: 10, fontWeight: 800, color: "rgba(0,0,0,0.68)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <div style={{ marginTop: 4, fontSize: 10, fontWeight: 650, color: "rgba(0,0,0,0.68)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
             {label || item.name}
           </div>
         </div>
@@ -1506,12 +1445,12 @@ export default function App() {
       if (!items?.length) return null;
       return (
         <div style={{ marginTop: 8 }}>
-          <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)", marginBottom: 6, fontWeight: 800 }}>{label}</div>
+          <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)", marginBottom: 6, fontWeight: 650 }}>{label}</div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {items.map((it) => (
               <div key={it.id} style={{ display: "flex", alignItems: "center", gap: 6, background: "rgba(0,0,0,0.04)", border: "1px solid rgba(0,0,0,0.06)", borderRadius: 999, padding: "6px 10px" }}>
                 <img src={it.image} alt="" style={{ width: 18, height: 18, borderRadius: 6, objectFit: "cover" }} />
-                <span style={{ fontSize: 11, fontWeight: 800 }}>{it.name}</span>
+                <span style={{ fontSize: 11, fontWeight: 650 }}>{it.name}</span>
               </div>
             ))}
           </div>
@@ -1525,7 +1464,7 @@ export default function App() {
     return (
       <div style={{ marginTop: 12, ...styles.card }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <div style={{ fontWeight: 1000 }}>{title}</div>
+          <div style={{ fontWeight: 750 }}>{title}</div>
           <div style={{ fontSize: 11, color: "rgba(0,0,0,0.45)", fontWeight: 700 }}>
             {gender === "male" ? "男體" : gender === "female" ? "女體" : "中性"} · {bodyType}
           </div>
@@ -1653,19 +1592,19 @@ export default function App() {
             <div style={{ display: "grid", gridTemplateColumns: isPhone ? "1fr 1fr" : "repeat(3, minmax(0,1fr))", gap: 8 }}>
               {[["帽子", slots.hat], ["內著", slots.inner], ["上衣", slots.top], ["外套", slots.outer], ["下著", slots.bottom], ["鞋子", slots.shoe]].map(([label, it]) => (
                 <div key={label} style={{ borderRadius: 12, border: "1px solid rgba(0,0,0,0.08)", background: "rgba(255,255,255,0.72)", padding: 8 }}>
-                  <div style={{ fontSize: 11, color: "rgba(0,0,0,0.5)", fontWeight: 800 }}>{label}</div>
+                  <div style={{ fontSize: 11, color: "rgba(0,0,0,0.5)", fontWeight: 650 }}>{label}</div>
                   {it ? (
                     <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 6 }}>
                       <img src={it.image} alt="" style={{ width: 24, height: 24, borderRadius: 8, objectFit: "cover" }} />
-                      <div style={{ fontSize: 11, fontWeight: 800, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.name}</div>
+                      <div style={{ fontSize: 11, fontWeight: 650, lineHeight: 1.2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{it.name}</div>
                     </div>
                   ) : <div style={{ marginTop: 6, fontSize: 11, color: "rgba(0,0,0,0.35)" }}>未放入</div>}
                 </div>
               ))}
             </div>
 
-            <div style={{ marginTop: 8, padding: 8, borderRadius: 12, background: "rgba(107,92,255,0.05)", border: "1px solid rgba(107,92,255,0.12)" }}>
-              <div style={{ fontSize: 11, fontWeight: 900, color: "#5b4bff" }}>輪廓模式</div>
+            <div style={{ marginTop: 8, padding: 8, borderRadius: 12, background: "rgba(140,103,83,0.05)", border: "1px solid rgba(140,103,83,0.12)" }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "#794b37" }}>輪廓模式</div>
               <div style={{ marginTop: 4, fontSize: 12, color: "rgba(0,0,0,0.65)" }}>
                 {gender === "male" ? "男體比例" : gender === "female" ? "女體比例" : "中性比例"} · 身形 {bodyType}
               </div>
@@ -1688,27 +1627,12 @@ export default function App() {
    * Top Bar
    * ===========
    */
-  const [showMemory, setShowMemory] = useState(true);
+  const [showMemory, setShowMemory] = useState(false);
 
-  function TopBar() {
+  function weatherMenu() {
     return (
-      <div style={styles.topWrap}>
-        <div className="wardrobe-top" style={styles.topRow}>
-          <div>
-            <div style={styles.h1}>Wardrobe Genie</div>
-            <div style={styles.sub}>
-              {version ? (
-                <>
-                  <b>{version.appVersion}</b> · {version.git?.branch} · {String(version.git?.commit || "").slice(0, 7)} ·{" "}
-                  {version.vercelEnv}
-                </>
-              ) : (
-                null
-              )}
-            </div>
-          </div>
-
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "stretch", gap: 10, minWidth: isPhone ? 220 : 340 }}>
+      <>
+        <div>
             <div style={styles.segmentWrap}>
               {["全部", "台北", "新竹", ...customCities.filter((c) => !["台北", "新竹"].includes(c))].slice(0, 8).map((x) => (
                 <button key={x} style={styles.chip(location === x)} onClick={() => x === "全部" ? (setLocation("全部"), detectWeatherAuto()) : handleCitySearch(x)}>{x}</button>
@@ -1737,7 +1661,7 @@ export default function App() {
 
                 <div style={{ minWidth: 0 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <div style={{ fontWeight: 1000, fontSize: isPhone ? 15 : 17, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    <div style={{ fontWeight: 750, fontSize: isPhone ? 15 : 17, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {weatherDisplayCity} · {weatherCodeMeta(weather?.now?.code, weather?.now?.feelsLikeC).text}
                     </div>
                     <div style={{ marginLeft: "auto", display: "flex", gap: 6 }}>
@@ -1775,15 +1699,15 @@ export default function App() {
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 8, marginTop: 10 }}>
                 <div style={{ border: "1px solid rgba(0,0,0,0.08)", background: "rgba(255,255,255,0.72)", borderRadius: 14, padding: "8px 10px" }}>
                   <div style={{ fontSize: 10, color: "rgba(0,0,0,0.5)" }}>溫度</div>
-                  <div style={{ fontWeight: 1000, fontSize: isPhone ? 16 : 18 }}>{weather?.now?.tempC ?? "--"}°C</div>
+                  <div style={{ fontWeight: 750, fontSize: isPhone ? 16 : 18 }}>{weather?.now?.tempC ?? "--"}°C</div>
                 </div>
                 <div style={{ border: "1px solid rgba(0,0,0,0.08)", background: "rgba(255,255,255,0.72)", borderRadius: 14, padding: "8px 10px" }}>
                   <div style={{ fontSize: 10, color: "rgba(0,0,0,0.5)" }}>體感</div>
-                  <div style={{ fontWeight: 1000, fontSize: isPhone ? 16 : 18 }}>{weather?.now?.feelsLikeC ?? "--"}°C</div>
+                  <div style={{ fontWeight: 750, fontSize: isPhone ? 16 : 18 }}>{weather?.now?.feelsLikeC ?? "--"}°C</div>
                 </div>
                 <div style={{ border: "1px solid rgba(0,0,0,0.08)", background: "rgba(255,255,255,0.72)", borderRadius: 14, padding: "8px 10px" }}>
                   <div style={{ fontSize: 10, color: "rgba(0,0,0,0.5)" }}>濕度</div>
-                  <div style={{ fontWeight: 1000, fontSize: isPhone ? 16 : 18 }}>{weather?.now?.humidity ?? "--"}%</div>
+                  <div style={{ fontWeight: 750, fontSize: isPhone ? 16 : 18 }}>{weather?.now?.humidity ?? "--"}%</div>
                 </div>
               </div>
             </div>
@@ -1792,28 +1716,12 @@ export default function App() {
               {showMemory ? "隱藏 AI 記憶" : "顯示 AI 記憶"}
             </button>
           </div>
-        </div>
 
-        {showMemory && (
-          <div style={{ marginTop: 10, ...styles.card }}>
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
-              <div style={{ fontWeight: 1000 }}>AI Style Memory（自動學習）</div>
-              <div style={{ fontSize: 12, color: "rgba(0,0,0,0.45)" }}>來源：收藏 + 教材</div>
-            </div>
-            <div style={{ marginTop: 8, fontSize: 12, color: "rgba(0,0,0,0.62)", whiteSpace: "pre-wrap" }}>
-              {styleMemory || "（目前還沒有收藏/教材可學習）"}
-            </div>
-          </div>
-        )}
-      </div>
+        {showMemory && <p className="memory">{styleMemory || "收藏搭配或加入教材後，就能查看風格偏好。"}</p>}
+      </>
     );
   }
 
-  /**
-   * ===========
-   * Pages
-   * ===========
-   */
   function TodayFeedCard() {
     const todayWeather = getWeatherPack("now");
     const todayMeta = weatherCodeMeta(todayWeather?.code, todayWeather?.feelsLikeC);
@@ -1840,32 +1748,32 @@ export default function App() {
     })();
 
     return (
-      <div style={{ ...styles.card, marginTop: 12, border: "1px solid rgba(107,92,255,0.16)", background: "linear-gradient(180deg, rgba(107,92,255,0.07), rgba(255,255,255,0.82))" }}>
+      <div style={{ ...styles.card, marginTop: 12, border: "1px solid rgba(140,103,83,0.16)", background: "linear-gradient(180deg, rgba(140,103,83,0.07), rgba(255,255,255,0.82))" }}>
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
           <div>
-            <div style={{ fontSize: 18, fontWeight: 1000 }}>Today Feed</div>
+            <div style={{ fontSize: 18, fontWeight: 750 }}>Today Feed</div>
             <div style={{ marginTop: 4, fontSize: 13, color: "rgba(0,0,0,0.58)" }}>{weatherDisplayCity} · {todayMeta.icon} {todayMeta.text} · 體感 {todayWeather?.feelsLikeC ?? "--"}°C</div>
           </div>
           <div style={{ ...styles.chip(true), cursor: "default" }}>今日穿搭</div>
         </div>
 
         <div style={{ marginTop: 10, padding: 12, borderRadius: 14, background: "rgba(255,255,255,0.76)", border: "1px solid rgba(0,0,0,0.06)" }}>
-          <div style={{ fontSize: 13, fontWeight: 900, color: "#5b4bff" }}>今日方向</div>
+          <div style={{ fontSize: 13, fontWeight: 700, color: "#794b37" }}>今日方向</div>
           <div style={{ marginTop: 6, fontSize: 14, lineHeight: 1.55, color: "rgba(0,0,0,0.78)" }}>{todayDirection}</div>
           {styleMemory ? <div style={{ marginTop: 6, fontSize: 12, color: "rgba(0,0,0,0.5)" }}>已同步你的 Style Memory 偏好，推薦會優先貼近既有審美。</div> : null}
         </div>
 
         <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: isPhone ? "1fr" : "1.2fr .8fr", gap: 10 }}>
           <div style={{ padding: 12, borderRadius: 14, background: "rgba(255,255,255,0.76)", border: "1px solid rgba(0,0,0,0.06)" }}>
-            <div style={{ fontWeight: 1000 }}>今天可先從這裡開始</div>
+            <div style={{ fontWeight: 750 }}>今天可先從這裡開始</div>
             <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: isPhone ? "1fr" : "repeat(3, minmax(0,1fr))", gap: 8 }}>
-              <button style={styles.btnPrimary} onClick={() => setTab("stylist")}>✨ AI 幫我搭</button>
-              <button style={styles.btn} onClick={() => setTab("mix")}>🧩 去自選分析</button>
-              <button style={styles.btn} onClick={runClosetGap} disabled={gapLoading}>{gapLoading ? "分析中…" : "🧠 缺少單品"}</button>
+              <button style={styles.btnPrimary} onClick={() => setTab("stylist")}>AI 幫我搭</button>
+              <button style={styles.btn} onClick={() => setTab("mix")}>去自選分析</button>
+              <button style={styles.btn} onClick={runClosetGap} disabled={gapLoading}>{gapLoading ? "分析中…" : "缺少單品"}</button>
             </div>
             {suggestedFavorite ? (
-              <div style={{ marginTop: 10, padding: 10, borderRadius: 12, background: "rgba(107,92,255,0.05)", border: "1px solid rgba(107,92,255,0.14)" }}>
-                <div style={{ fontWeight: 900 }}>推薦直接穿這套</div>
+              <div style={{ marginTop: 10, padding: 10, borderRadius: 12, background: "rgba(140,103,83,0.05)", border: "1px solid rgba(140,103,83,0.14)" }}>
+                <div style={{ fontWeight: 700 }}>推薦直接穿這套</div>
                 <div style={{ marginTop: 4, fontSize: 13, color: "rgba(0,0,0,0.58)" }}>{suggestedFavorite.title}</div>
                 <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button style={styles.btnPrimary} onClick={() => wearFavoriteNow(suggestedFavorite, { source: "today-feed" })}>今天穿這套</button>
@@ -1876,7 +1784,7 @@ export default function App() {
           </div>
 
           <div style={{ padding: 12, borderRadius: 14, background: "rgba(255,255,255,0.76)", border: "1px solid rgba(0,0,0,0.06)" }}>
-            <div style={{ fontWeight: 1000 }}>最近紀錄</div>
+            <div style={{ fontWeight: 750 }}>最近紀錄</div>
             {latestDiary ? (
               <>
                 <div style={{ marginTop: 8, fontSize: 13, color: "rgba(0,0,0,0.58)" }}>{latestDiary.title}</div>
@@ -1896,15 +1804,15 @@ export default function App() {
         {gapAdvice ? (
           <div style={{ marginTop: 10, padding: 12, borderRadius: 14, background: "rgba(255,255,255,0.78)", border: "1px solid rgba(0,0,0,0.06)" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-              <div style={{ fontWeight: 1000 }}>缺少單品 AI 建議</div>
+              <div style={{ fontWeight: 750 }}>缺少單品 AI 建議</div>
               <button style={styles.btnGhost} onClick={runClosetGap} disabled={gapLoading}>{gapLoading ? "更新中…" : "重新分析"}</button>
             </div>
             <div style={{ marginTop: 6, fontSize: 14, color: "rgba(0,0,0,0.78)", lineHeight: 1.55 }}>{gapAdvice.summary || gapAdvice.wardrobeSummary || "AI 已完成衣櫥缺口分析。"}</div>
             {(gapAdvice.missingItems || []).length ? (
               <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
                 {gapAdvice.missingItems.slice(0, 3).map((x, idx) => (
-                  <div key={idx} style={{ padding: 10, borderRadius: 12, background: "rgba(107,92,255,0.05)", border: "1px solid rgba(107,92,255,0.12)" }}>
-                    <div style={{ fontWeight: 900 }}>{idx + 1}. {x.name || x.item || "建議補齊單品"}</div>
+                  <div key={idx} style={{ padding: 10, borderRadius: 12, background: "rgba(140,103,83,0.05)", border: "1px solid rgba(140,103,83,0.12)" }}>
+                    <div style={{ fontWeight: 700 }}>{idx + 1}. {x.name || x.item || "建議補齊單品"}</div>
                     <div style={{ marginTop: 4, fontSize: 13, color: "rgba(0,0,0,0.65)" }}>{x.reason || x.why || "補上後可提升搭配完整度與彈性。"}</div>
                   </div>
                 ))}
@@ -1917,43 +1825,15 @@ export default function App() {
   }
 
   function renderCloset() {
-    const categories = ["全部", "上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品"];
-    const query = closetQuery.trim().toLocaleLowerCase();
-    const visibleItems = closetFiltered.filter((item) => {
-      const category = item.category === "內搭" ? "內著" : item.category;
-      const matchesCategory = catFilter === "全部" || category === catFilter;
-      return matchesCategory && [item.name, category, item.style, item.material, item.location]
-        .some((value) => value.toLocaleLowerCase().includes(query));
-    });
-    const selectedItems = closetSafe.filter((item) => selectedIds.includes(item.id));
-
-    return (
-      <main className="closet">
-        <header className="closet-heading">
-          <div>
-            <h1>我的衣櫥</h1>
-            <p>{stats.total} 件單品</p>
-          </div>
-          <div className="closet-actions">
-            <button style={styles.btn} onClick={()=>setTab("spin")}>360° 全身照</button>
-            <button style={styles.btn} onClick={openBatchImport}>批量匯入</button>
-            <button style={styles.btnPrimary} onClick={openAdd}>新增單品</button>
-          </div>
-        </header>
-
-        {closetSafe.length > 0 && (
-          <div className="closet-controls">
-            <input className="closet-search" type="search" aria-label="搜尋單品" placeholder="搜尋名稱、風格或材質"
-              value={closetQuery} onChange={(event) => setClosetQuery(event.target.value)} />
-            <div className="closet-actions" aria-label="單品分類">
-              {categories.map((category) => (
-                <button key={category} aria-pressed={catFilter === category} style={styles.chip(catFilter === category)}
-                  onClick={() => setCatFilter(category)}>{category}</button>
-              ))}
-            </div>
-          </div>
-        )}
-
+    const selectedItems = closetSafe.filter(item => selectedIds.includes(item.id));
+    return <>
+      <Collection items={closetFiltered} empty={!closetSafe.length} location={location}
+        category={catFilter} setCategory={setCatFilter} query={closetQuery} setQuery={setClosetQuery}
+        selected={selectedIds} actions={{
+          spin:()=>setTab("spin"), batch:openBatchImport, add:openAdd, toggle:toggleSelect,
+          zoom:handleViewFullImage, edit:openEditItem, move:moveItem, remove:handleDeleteItem,
+          resetCity:()=>setLocation("全部")
+        }}>
         {selectedItems.length > 0 && (
           <div className="closet-selection">
             <strong>已選 {selectedItems.length} 件</strong>
@@ -1968,47 +1848,12 @@ export default function App() {
           </div>
         )}
 
-        {visibleItems.length > 0 ? (
-          <div className="closet-grid">
-            {visibleItems.map((item) => (
-              <article key={item.id} className="closet-item">
-                <div className="closet-photo">
-                  <button type="button" aria-label={`查看 ${item.name} 大圖`} disabled={!item.image}
-                    onClick={() => handleViewFullImage(item.id, item.image)}>
-                    {item.image ? <img src={item.image} alt={item.name} loading="lazy" /> : <span>無照片</span>}
-                  </button>
-                  <label className="closet-check">
-                    <input type="checkbox" aria-label={`選取 ${item.name}`} checked={selectedIds.includes(item.id)}
-                      onChange={() => toggleSelect(item.id)} />
-                  </label>
-                </div>
-                <div className="closet-item-info">
-                  <h2>{item.name}</h2>
-                  <p>{item.category} · {item.location}</p>
-                  <div className="closet-actions">
-                    {item.hasOriginalPhoto && <button onClick={() => handleViewFullImage(`${item.id}:original`, item.image)}>看原圖</button>}
-                    <button onClick={() => openEditItem(item)}>編輯</button>
-                    <button onClick={() => moveItem(item.id)}>移動</button>
-                    <button aria-label={`刪除 ${item.name}`} onClick={() => handleDeleteItem(item.id)}>刪除</button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : (
-          <div className="closet-empty">
-            <h2>{closetSafe.length ? "找不到符合條件的單品" : "從第一件單品開始"}</h2>
-            {closetSafe.length ? <p>試試其他分類、搜尋詞或地點。</p> : <p>拍下常穿的衣服，存進衣櫥後就能開始搭配。</p>}
-            {!closetSafe.length && <button style={styles.btnPrimary} onClick={openAdd}>上傳衣物照片</button>}
-          </div>
-        )}
-
+      </Collection>
         <details className="closet-feed">
           <summary>今日穿搭與天氣建議</summary>
           {TodayFeedCard()}
         </details>
-      </main>
-    );
+      </>;
   }
 
   function startMixFromCloset(items) {
@@ -2032,6 +1877,7 @@ export default function App() {
   function openEditItem(item) {
     if (!item) return;
     setEditDraft({
+      color: item.colors?.dominant,
       id: item.id,
       name: item.name || "",
       category: item.category || "上衣",
@@ -2072,6 +1918,7 @@ export default function App() {
         if (x.id !== editDraft.id) return x;
         return {
           ...x, ...photo,
+          colors: {...x.colors, dominant:editDraft.color},
           name: String(editDraft.name || "").trim() || x.name || "未命名單品",
           category: editDraft.category || x.category || "上衣",
           style: editDraft.style || x.style || "休閒",
@@ -2148,19 +1995,19 @@ export default function App() {
       const active = activePicker === def.key;
 
       return (
-        <div
+        <div className="mix-slot"
           key={def.key}
           onClick={() => setActivePicker(def.key)}
           style={{
             ...styles.card,
             padding: 14,
             cursor: "pointer",
-            border: active ? "1px solid rgba(107,92,255,0.35)" : "1px solid rgba(0,0,0,0.06)",
-            background: active ? "rgba(107,92,255,0.05)" : "rgba(255,255,255,0.72)"
+            border: active ? "1px solid rgba(140,103,83,0.35)" : "1px solid rgba(0,0,0,0.06)",
+            background: active ? "rgba(140,103,83,0.05)" : "rgba(255,255,255,0.72)"
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <div style={{ fontWeight: 1000, fontSize: 15 }}>{def.label}</div>
+            <div style={{ fontWeight: 750, fontSize: 15 }}>{def.label}</div>
             <div style={{ fontSize: 12, fontWeight: 700, color: "rgba(0,0,0,0.55)" }}>
               {def.multi ? `${items.length} 件` : (items[0] ? "已選" : "未選")}
             </div>
@@ -2175,14 +2022,14 @@ export default function App() {
               {items.map((it) => (
                 <div key={it.id} style={{ display: "flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 999, background: "rgba(0,0,0,0.04)" }}>
                   <img src={it.image} alt="" style={{ width: 26, height: 26, borderRadius: 8, objectFit: "cover" }} />
-                  <span style={{ fontSize: 13, fontWeight: 800 }}>{it.name}</span>
+                  <span style={{ fontSize: 13, fontWeight: 650 }}>{it.name}</span>
                 </div>
               ))}
             </div>
           ) : (
             <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 10 }}>
               <img src={items[0].image} alt="" style={{ width: 44, height: 44, borderRadius: 12, objectFit: "cover", border: "1px solid rgba(0,0,0,0.08)" }} />
-              <div style={{ fontSize: 13, fontWeight: 900, lineHeight: 1.2 }}>{items[0].name}</div>
+              <div style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.2 }}>{items[0].name}</div>
             </div>
           )}
         </div>
@@ -2196,7 +2043,7 @@ export default function App() {
     const mixSignature = JSON.stringify([mixOccasion, currentOutfit]);
 
     return (
-      <div style={{ padding: "0 16px 18px" }}>
+      <div className="mix-layout">
         <SectionTitle
           title="自選搭配"
           right={
@@ -2210,7 +2057,7 @@ export default function App() {
                   });
                 }}
               >
-                清空槽位
+                清空
               </button>
               <button style={styles.btnPrimary} onClick={runMixExplain} disabled={loading}>
                 {loading ? "AI 分析中…" : "AI 解析搭配"}
@@ -2238,8 +2085,8 @@ export default function App() {
           </div>
         )}
 
-        <div style={{ marginTop: 10, ...styles.card }}>
-          <div style={{ fontWeight: 1000, marginBottom: 10 }}>參數</div>
+        <div className="mix-options" style={styles.card}>
+          <div style={{ fontWeight: 700, marginBottom: 10 }}>場合與天氣</div>
           <div style={{ display: "grid", gap: 10 }}>
             <select value={mixOccasion} onChange={(e) => setMixOccasion(e.target.value)} style={{ ...styles.input, width: "100%", fontSize: 16, padding: "14px 12px" }}>
               {["日常", "上班", "約會", "聚會", "戶外", "正式"].map((x) => (
@@ -2247,52 +2094,50 @@ export default function App() {
               ))}
             </select>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <button style={styles.chip(mixWeatherMode === "now")} onClick={() => setMixWeatherMode("now")}>NOW</button>
-              <button style={styles.chip(mixWeatherMode === "next")} onClick={() => setMixWeatherMode("next")}>隔日</button>
+              <button style={styles.chip(mixWeatherMode === "now")} onClick={() => setMixWeatherMode("now")}>今天</button>
+              <button style={styles.chip(mixWeatherMode === "next")} onClick={() => setMixWeatherMode("next")}>明天</button>
             </div>
             <div style={{ border: "1px solid rgba(0,0,0,0.08)", borderRadius: 14, background: "rgba(255,255,255,0.75)", padding: 10 }}>
               <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)" }}>
                 使用 {mixWeatherMode === "now" ? "現在" : "隔日"}天氣 · {weatherCodeMeta(getWeatherPack(mixWeatherMode).code, getWeatherPack(mixWeatherMode).feelsLikeC).icon} {weatherCodeMeta(getWeatherPack(mixWeatherMode).code, getWeatherPack(mixWeatherMode).feelsLikeC).text}
               </div>
-              <div style={{ marginTop: 4, fontWeight: 900, fontSize: 14 }}>
+              <div style={{ marginTop: 4, fontWeight: 700, fontSize: 14 }}>
                 溫度 {getWeatherPack(mixWeatherMode).tempC ?? "--"}°C · 濕度 {getWeatherPack(mixWeatherMode).humidity ?? "--"}% · 體感 {getWeatherPack(mixWeatherMode).feelsLikeC ?? "--"}°C
               </div>
               {tempDropAlert ? <div style={{ marginTop: 6, fontSize: 12, color: "#b54708" }}>{tempDropAlert}</div> : null}
             </div>
-            <button style={{ ...styles.btnPrimary, width: "100%", fontSize: 16, padding: "14px 16px" }} onClick={runMixExplain} disabled={loading}>
-              {loading ? "AI 分析中…" : "AI 解析搭配"}
-            </button>
+
           </div>
 <div style={{ marginTop: 10, fontSize: 13, color: "rgba(0,0,0,0.55)" }}>
-            槽位模式：同類別單選（上衣/下著/鞋子…），配件/飾品/包包可多選。
+            配件、飾品和包包可多選。
           </div>
         </div>
 
-        <div style={{ marginTop: 12, display: "grid", gap: 12 }}>
+        <div className="mix-groups">
           <div style={styles.card}>
-            <div style={{ fontWeight: 1000, fontSize: 17, marginBottom: 10 }}>上半身</div>
+            <div style={{ fontWeight: 750, fontSize: 17, marginBottom: 10 }}>上半身</div>
             <div style={{ display: "grid", gridTemplateColumns: isPhone ? "1fr 1fr" : "repeat(4, minmax(0,1fr))", gap: 10 }}>
               {slotDefs.upper.map(renderSlot)}
             </div>
           </div>
 
           <div style={styles.card}>
-            <div style={{ fontWeight: 1000, fontSize: 17, marginBottom: 10 }}>下半身</div>
+            <div style={{ fontWeight: 750, fontSize: 17, marginBottom: 10 }}>下半身</div>
             <div style={{ display: "grid", gridTemplateColumns: isPhone ? "1fr 1fr" : "repeat(2, minmax(0,1fr))", gap: 10 }}>
               {slotDefs.lower.map(renderSlot)}
             </div>
           </div>
 
           <div style={styles.card}>
-            <div style={{ fontWeight: 1000, fontSize: 17, marginBottom: 10 }}>配件</div>
+            <div style={{ fontWeight: 750, fontSize: 17, marginBottom: 10 }}>配件</div>
             <div style={{ display: "grid", gridTemplateColumns: isPhone ? "1fr" : "repeat(3, minmax(0,1fr))", gap: 10 }}>
               {slotDefs.acc.map(renderSlot)}
             </div>
           </div>
 
-          <div ref={pickerListRef} style={{ ...styles.card, border: isQuickFixMode ? "1px solid rgba(107,92,255,0.28)" : styles.card.border, boxShadow: isQuickFixMode ? "0 12px 30px rgba(107,92,255,0.14)" : styles.card.boxShadow }}>
+          <div className="picker" ref={pickerListRef} style={{ ...styles.card, border: isQuickFixMode ? "1px solid rgba(140,103,83,0.28)" : styles.card.border, boxShadow: isQuickFixMode ? "0 12px 30px rgba(140,103,83,0.14)" : styles.card.boxShadow }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-              <div style={{ fontWeight: 1000 }}>候選清單：{currentDef.label}</div>
+              <div style={{ fontWeight: 750 }}>候選清單：{currentDef.label}</div>
               <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)" }}>
                 {currentDef.multi ? "可多選" : "單選，再點一次可取消"}
               </div>
@@ -2307,7 +2152,7 @@ export default function App() {
             </div>
 
             <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: "rgba(0,0,0,0.55)" }}>排序</div>
+              <div style={{ fontSize: 12, fontWeight: 650, color: "rgba(0,0,0,0.55)" }}>排序</div>
               <button style={styles.chip(sortMode === "recommended")} onClick={() => setSortMode("recommended")}>最推薦</button>
               <button style={styles.chip(sortMode === "safe")} onClick={() => setSortMode("safe")}>最安全</button>
               <button style={styles.chip(sortMode === "style")} onClick={() => setSortMode("style")}>最有造型</button>
@@ -2325,19 +2170,19 @@ export default function App() {
                       alignItems: "center",
                       gap: 10,
                       borderRadius: 14,
-                      border: picked ? "1px solid rgba(107,92,255,0.28)" : (isQuickFixMode && idx < 3 ? "1px solid rgba(107,92,255,0.18)" : "1px solid rgba(0,0,0,0.08)"),
-                      background: picked ? "rgba(107,92,255,0.08)" : (isQuickFixMode && idx < 3 ? "rgba(107,92,255,0.04)" : "rgba(255,255,255,0.65)"),
+                      border: picked ? "1px solid rgba(140,103,83,0.28)" : (isQuickFixMode && idx < 3 ? "1px solid rgba(140,103,83,0.18)" : "1px solid rgba(0,0,0,0.08)"),
+                      background: picked ? "rgba(140,103,83,0.08)" : (isQuickFixMode && idx < 3 ? "rgba(140,103,83,0.04)" : "rgba(255,255,255,0.65)"),
                       padding: 10,
                       cursor: "pointer",
-                      boxShadow: isQuickFixMode && idx === 0 ? "0 8px 18px rgba(107,92,255,0.10)" : "none"
+                      boxShadow: isQuickFixMode && idx === 0 ? "0 8px 18px rgba(140,103,83,0.10)" : "none"
                     }}
                   >
                     <img src={x.image} alt="" style={{ width: 64, height: 64, borderRadius: 14, objectFit: "cover" }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}><div style={{ fontWeight: 1000, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{x.name}</div>{recentWornIds.has(x.id) ? <span style={{ fontSize: 11, fontWeight: 800, color: "rgba(0,0,0,0.55)", background: "rgba(0,0,0,0.05)", padding: "3px 8px", borderRadius: 999 }}>最近穿過</span> : null}</div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}><div style={{ fontWeight: 750, fontSize: 15, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{x.name}</div>{recentWornIds.has(x.id) ? <span style={{ fontSize: 11, fontWeight: 650, color: "rgba(0,0,0,0.55)", background: "rgba(0,0,0,0.05)", padding: "3px 8px", borderRadius: 999 }}>最近穿過</span> : null}</div>
                       <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)" }}>{x.category} · {x.location}</div>
                     </div>
-                    <div style={{ fontSize: 13, fontWeight: 1000, color: picked ? "#5b4bff" : "rgba(0,0,0,0.45)" }}>
+                    <div style={{ fontSize: 13, fontWeight: 750, color: picked ? "#794b37" : "rgba(0,0,0,0.45)" }}>
                       {picked ? (currentDef.multi ? "已加入" : "已選擇") : "點選"}
                     </div>
                   </div>
@@ -2345,7 +2190,7 @@ export default function App() {
               })}
               {pickerItems.length === 0 && (
                 <div style={{ fontSize: 13, color: "rgba(0,0,0,0.5)", padding: "8px 0" }}>
-                  目前衣櫥裡沒有「{currentDef.label}」類別的單品。
+                  尚無{currentDef.label}。<button style={styles.btn} onClick={openAdd}>新增單品</button>
                 </div>
               )}
             </div>
@@ -2353,13 +2198,13 @@ export default function App() {
 
 
           <div style={styles.card}>
-            <div style={{ fontWeight: 1000, marginBottom: 8 }}>目前已選（{selectedItems.length} 件）</div>
+            <div style={{ fontWeight: 750, marginBottom: 8 }}>目前已選（{selectedItems.length} 件）</div>
             <div style={{ display: "grid", gap: 8 }}>
               {selectedItems.map((x) => (
                 <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: 8, borderRadius: 12, background: "rgba(0,0,0,0.03)" }}>
                   <img src={x.image} alt="" style={{ width: 42, height: 42, borderRadius: 10, objectFit: "cover" }} />
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 900, fontSize: 13 }}>{x.name}</div>
+                    <div style={{ fontWeight: 700, fontSize: 13 }}>{x.name}</div>
                     <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)" }}>{x.category}</div>
                   </div>
                 </div>
@@ -2376,13 +2221,14 @@ export default function App() {
 
   function StylistPage() {
     return (
-      <div style={{ padding: "0 16px 18px" }}>
-        <SectionTitle title="AI 智能造型師" />
+      <div style={{ padding: contentPad }}>
+        <SectionTitle title="AI 造型師" />
+        {!styResult && <SampleLooks/>}
         
         <div style={{ marginTop: 10, ...styles.card }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
-            <div style={{ fontWeight: 1000 }}>場景與偏好</div>
-            <button style={styles.btnGhost} onClick={runClosetGap} disabled={gapLoading}>{gapLoading ? "AI 分析中…" : "🧠 缺少單品 AI 建議"}</button>
+            <div style={{ fontWeight: 750 }}>場景與偏好</div>
+            <button style={styles.btnGhost} onClick={runClosetGap} disabled={gapLoading}>{gapLoading ? "AI 分析中…" : "缺少單品 AI 建議"}</button>
           </div>
           <div style={{ display: "grid", gap: 10 }}>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
@@ -2398,20 +2244,20 @@ export default function App() {
               </select>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <button style={styles.chip(styWeatherMode === "now")} onClick={() => setStyWeatherMode("now")}>NOW</button>
-              <button style={styles.chip(styWeatherMode === "next")} onClick={() => setStyWeatherMode("next")}>隔日</button>
+              <button style={styles.chip(styWeatherMode === "now")} onClick={() => setStyWeatherMode("now")}>今天</button>
+              <button style={styles.chip(styWeatherMode === "next")} onClick={() => setStyWeatherMode("next")}>明天</button>
             </div>
             <div style={{ border: "1px solid rgba(0,0,0,0.08)", borderRadius: 14, background: "rgba(255,255,255,0.75)", padding: 10 }}>
               <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)" }}>
                 使用 {styWeatherMode === "now" ? "現在" : "隔日"}天氣 · {weatherCodeMeta(getWeatherPack(styWeatherMode).code, getWeatherPack(styWeatherMode).feelsLikeC).icon} {weatherCodeMeta(getWeatherPack(styWeatherMode).code, getWeatherPack(styWeatherMode).feelsLikeC).text}
               </div>
-              <div style={{ marginTop: 4, fontWeight: 900, fontSize: 14 }}>
+              <div style={{ marginTop: 4, fontWeight: 700, fontSize: 14 }}>
                 溫度 {getWeatherPack(styWeatherMode).tempC ?? "--"}°C · 濕度 {getWeatherPack(styWeatherMode).humidity ?? "--"}% · 體感 {getWeatherPack(styWeatherMode).feelsLikeC ?? "--"}°C
               </div>
               {tempDropAlert ? <div style={{ marginTop: 6, fontSize: 12, color: "#b54708" }}>{tempDropAlert}</div> : null}
             </div>
             <button style={{ ...styles.btnPrimary, width: "100%", fontSize: 16, padding: "14px 16px" }} onClick={runStylist} disabled={loading}>
-              {loading ? "AI 搭配中…" : "✨ 幫我搭配"}
+              {loading ? "AI 搭配中…" : "幫我搭配"}
             </button>
           </div>
 </div>
@@ -2424,10 +2270,10 @@ export default function App() {
             low: gapItems.filter((x) => x.priorityWeight <= 1),
           };
           return (
-          <div style={{ marginTop: 12, ...styles.card, border: "1px solid rgba(107,92,255,0.16)", background: "linear-gradient(180deg, rgba(107,92,255,0.05), rgba(255,255,255,0.82))" }}>
+          <div style={{ marginTop: 12, ...styles.card, border: "1px solid rgba(140,103,83,0.16)", background: "linear-gradient(180deg, rgba(140,103,83,0.05), rgba(255,255,255,0.82))" }}>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
               <div>
-                <div style={{ fontWeight: 1000, fontSize: 17 }}>🧠 缺少單品 AI 建議</div>
+                <div style={{ fontWeight: 750, fontSize: 17 }}>缺少單品 AI 建議</div>
                 <div style={{ marginTop: 4, fontSize: 13, color: "rgba(0,0,0,0.55)" }}>AI 依目前衣櫥、收藏偏好與天氣做出的補強建議</div>
               </div>
               <button style={styles.btnGhost} onClick={runClosetGap} disabled={gapLoading}>{gapLoading ? "更新中…" : "重新分析"}</button>
@@ -2438,13 +2284,13 @@ export default function App() {
               <div style={{ marginTop: 12, display: "grid", gap: 12 }}>
                 {[["優先補齊", grouped.high], ["第二批", grouped.mid], ["之後再補", grouped.low]].map(([label, arr]) => arr.length ? (
                   <div key={label} style={{ padding: 12, borderRadius: 14, background: "rgba(255,255,255,0.74)", border: "1px solid rgba(0,0,0,0.06)" }}>
-                    <div style={{ fontWeight: 1000 }}>{label}</div>
+                    <div style={{ fontWeight: 750 }}>{label}</div>
                     <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
                       {arr.map((x, idx) => (
-                        <div key={idx} style={{ padding: 10, borderRadius: 12, background: "rgba(107,92,255,0.04)", border: "1px solid rgba(107,92,255,0.10)" }}>
+                        <div key={idx} style={{ padding: 10, borderRadius: 12, background: "rgba(140,103,83,0.04)", border: "1px solid rgba(140,103,83,0.10)" }}>
                           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                            <div style={{ fontWeight: 900 }}>{x.name}</div>
-                            <div style={{ fontSize: 11, padding: "3px 8px", borderRadius: 999, background: "rgba(107,92,255,0.08)", color: "#5b4bff", fontWeight: 800 }}>{x.priorityLabel}</div>
+                            <div style={{ fontWeight: 700 }}>{x.name}</div>
+                            <div style={{ fontSize: 11, padding: "3px 8px", borderRadius: 999, background: "rgba(140,103,83,0.08)", color: "#794b37", fontWeight: 650 }}>{x.priorityLabel}</div>
                           </div>
                           <div style={{ marginTop: 4, fontSize: 13, color: "rgba(0,0,0,0.65)" }}>{x.reason}</div>
                           {x.alternatives.length ? <div style={{ marginTop: 6, fontSize: 12, color: "rgba(0,0,0,0.52)" }}>替代方向：{x.alternatives.join("、")}</div> : null}
@@ -2457,7 +2303,7 @@ export default function App() {
             ) : null}
             {Array.isArray(gapAdvice.quickWins) && gapAdvice.quickWins.length ? (
               <div style={{ marginTop: 12, padding: 12, borderRadius: 14, background: "rgba(255,255,255,0.72)", border: "1px solid rgba(0,0,0,0.06)" }}>
-                <div style={{ fontWeight: 1000 }}>短期可先做</div>
+                <div style={{ fontWeight: 750 }}>短期可先做</div>
                 <ul style={{ margin: '8px 0 0', paddingLeft: 18 }}>
                   {gapAdvice.quickWins.map((x, i) => <li key={i} style={{ marginBottom: 6, color: 'rgba(0,0,0,0.72)' }}>{x}</li>)}
                 </ul>
@@ -2470,7 +2316,7 @@ export default function App() {
         {styResult && (
           <div style={{ marginTop: 12, ...styles.card }}>
             <SectionTitle
-              title="✨ 推薦搭配"
+              title="推薦搭配"
               right={
                 <button style={styles.btnPrimary} onClick={saveStylistToFavorite}>
                   收藏並穿這套
@@ -2486,7 +2332,7 @@ export default function App() {
 
             {(styResult.why || []).length ? (
               <div style={{ marginTop: 12 }}>
-                <div style={{ fontWeight: 1000, marginBottom: 6 }}>搭配理由</div>
+                <div style={{ fontWeight: 750, marginBottom: 6 }}>搭配理由</div>
                 <ul style={{ margin: 0, paddingLeft: 18 }}>
                   {(styResult.why || []).map((x, i) => (
                     <li key={i} style={{ marginBottom: 6, color: "rgba(0,0,0,0.78)" }}>{x}</li>
@@ -2497,7 +2343,7 @@ export default function App() {
 
             {(styResult.tips || []).length ? (
               <div style={{ marginTop: 12 }}>
-                <div style={{ fontWeight: 1000, marginBottom: 6 }}>小撇步</div>
+                <div style={{ fontWeight: 750, marginBottom: 6 }}>小撇步</div>
                 <ul style={{ margin: 0, paddingLeft: 18 }}>
                   {(styResult.tips || []).map((x, i) => (
                     <li key={i} style={{ marginBottom: 6, color: "rgba(0,0,0,0.78)" }}>{x}</li>
@@ -2517,8 +2363,8 @@ export default function App() {
     const tutNotes = notes.filter((x) => x.type === "tutorial");
 
     return (
-      <div style={{ padding: "0 16px 18px" }}>
-        <SectionTitle title="穿搭筆記與靈感" />
+      <div style={{ padding: contentPad }}>
+
         <div style={{ marginTop: 10, ...styles.card }}>
           <div style={styles.segmentWrap}>
             <button style={styles.chip(learnSub === "idea")} onClick={() => setLearnSub("idea")}>靈感 ({ideaNotes.length})</button>
@@ -2527,7 +2373,7 @@ export default function App() {
         </div>
 
         <div style={{ marginTop: 12, ...styles.card }}>
-          <div style={{ fontWeight: 1000, marginBottom: 8 }}>新增筆記</div>
+          <div style={{ fontWeight: 750, marginBottom: 8 }}>新增筆記</div>
           <textarea style={styles.textarea} placeholder="輸入穿搭心得、或上傳參考圖片..." value={noteText} onChange={(e) => setNoteText(e.target.value)} />
           <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
             <input type="file" accept="image/*" onChange={(e) => {
@@ -2537,7 +2383,7 @@ export default function App() {
               r.readAsDataURL(f);
               r.onload = () => compressImage(r.result, 320, 0.6).then(setNoteImage);
             }} style={{ display: "none" }} id="noteImgUp" />
-            <label htmlFor="noteImgUp" style={styles.btnGhost}>📸 上傳圖</label>
+            <label htmlFor="noteImgUp" style={styles.btnGhost}>上傳圖</label>
             {noteImage && <img src={noteImage} alt="" style={{ height: 40, borderRadius: 8, objectFit: "cover" }} />}
             <div style={{ flex: 1 }} />
             <button style={styles.btnPrimary} onClick={() => createNote({ doAiSummary: currentType === "tutorial", type: currentType })} disabled={loading}>
@@ -2555,7 +2401,7 @@ export default function App() {
                 <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)" }}>{fmtDate(n.createdAt)}</div>
                 <button style={styles.btn} onClick={() => {
                   if (window.confirm("刪除這筆筆記？")) setNotes(notes.filter(x => x.id !== n.id));
-                }}>🗑️</button>
+                }} aria-label="刪除"><Trash2 size={16}/></button>
               </div>
               <div style={{ marginTop: 8, display: "flex", gap: 10 }}>
                 {n.image && <img src={n.image} alt="" style={{ width: 60, height: 60, borderRadius: 12, objectFit: "cover" }} />}
@@ -2563,7 +2409,7 @@ export default function App() {
               </div>
               {n.aiSummary && (
                 <div style={{ marginTop: 10, padding: 10, background: "rgba(0,0,0,0.04)", borderRadius: 12 }}>
-                  <div style={{ fontWeight: 900, marginBottom: 4 }}>AI 總結（學習用）</div>
+                  <div style={{ fontWeight: 700, marginBottom: 4 }}>AI 總結（學習用）</div>
                   <div style={{ fontSize: 13 }}>
                     標籤：{(n.aiSummary.tags || []).join("、")} <br/>
                     建議作法：{(n.aiSummary.do || []).join("；")} <br/>
@@ -2579,70 +2425,56 @@ export default function App() {
   }
 
 
+  function itemsFor(outfit){
+    return getOutfitItemIds(outfit).map(getItemById).filter(Boolean);
+  }
+
   function HubPage() {
-    return (
-      <div style={{ padding: contentPad }}>
-        <SectionTitle
-          title="Hub（收藏與紀錄）"
-          right={
-            <div style={{ display: "flex", gap: 8 }}>
-              <button style={styles.btn} onClick={() => setHubSub("learn")}>📚 教材</button>
-              <button style={styles.btnPrimary} onClick={() => setTab("mix")}>🧩 去自選</button>
-            </div>
-          }
-        />
-
-        <div style={{ marginTop: 10, ...styles.card }}>
-          <div style={styles.segmentWrap}>
-            <button style={styles.chip(hubSub === "favorites")} onClick={() => setHubSub("favorites")}>❤️ 收藏</button>
-            <button style={styles.chip(hubSub === "diary")} onClick={() => setHubSub("diary")}>🕒 紀錄</button>
-            <button style={styles.chip(hubSub === "learn")} onClick={() => setHubSub("learn")}>📚 教材</button>
-          </div>
-          <div style={{ marginTop: 10, fontSize: 13, color: "rgba(0,0,0,0.55)" }}>
-            收藏會影響 Style Memory；紀錄是 Outfit Timeline；教材可用來累積 AI 風格記憶。
-          </div>
-        </div>
-
-        {hubSub === "favorites" ? <FavoritesPanel /> : hubSub === "diary" ? <DiaryPanel /> : <LearnPage />}
+    return <>
+      <header className="page-heading">
+        <h1>穿搭誌</h1>
+        <button className="solid" onClick={()=>setTab("mix")}>新增搭配</button>
+      </header>
+      <div className="switch">
+        {[["favorites","收藏"],["diary","穿搭日曆"],["learn","風格教材"]].map(([key,label])=>
+          <button key={key} aria-pressed={hubSub===key} onClick={()=>setHubSub(key)}>{label}</button>)}
       </div>
-    );
+      {hubSub==="favorites"?FavoritesPanel():hubSub==="diary"?DiaryPanel():LearnPage()}
+    </>;
   }
 
   function FavoritesPanel() {
-    return (
-      <div style={{ marginTop: 12, display: "grid", gridTemplateColumns: "1fr", gap: 12 }}>
-        {favorites.map((f) => (
-          <div key={f.id} style={styles.card}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-              <div>
-                <div style={{ fontWeight: 1000 }}>{f.title}</div>
-                <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)", marginTop: 4 }}>{fmtDate(f.createdAt)}</div>
-              </div>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <button style={styles.btn} onClick={() => wearFavoriteNow(f, { source: "favorite" })}>今天穿這套</button>
-                <button style={styles.btn} onClick={() => deleteFavorite(f.id)}>🗑️</button>
-              </div>
-            </div>
-            <div style={{ marginTop: 10 }}>{renderOutfit(f.outfit)}</div>
-          </div>
-        ))}
-      </div>
-    );
+    if(!favorites.length) return <div className="empty-view">
+      <SampleLooks/>
+      <strong>還沒有收藏的搭配</strong>
+      <button className="solid" onClick={()=>setTab("mix")}>開始搭配</button>
+    </div>;
+    return <div className="outfits">
+      {favorites.map(f=><article key={f.id}>
+        <OutfitCollage items={itemsFor(f.outfit)} onZoom={handleViewFullImage}/>
+        <h3>{f.title}</h3><small>{fmtDate(f.createdAt)}</small>
+        <div className="action-row">
+          <button className="solid" onClick={()=>wearFavoriteNow(f,{source:"favorite"})}>今天穿這套</button>
+          <button className="circle" aria-label="刪除收藏" onClick={()=>deleteFavorite(f.id)}><Trash2/></button>
+        </div>
+        <details><summary>搭配單品</summary>{renderOutfit(f.outfit)}</details>
+      </article>)}
+    </div>;
   }
 
   function DiaryPanel() {
     return (
       <div style={{ marginTop: 12 }}>
-        <SectionTitle title={`Outfit Timeline（${timeline.length}）`} />
+
 
         {mixExplainResult && (
           <div style={{ marginTop: 12, ...styles.card, border: "1px solid rgba(16,185,129,0.18)", background: "linear-gradient(180deg, rgba(16,185,129,0.06), rgba(255,255,255,0.82))" }}>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
               <div>
-                <div style={{ fontWeight: 1000, fontSize: 17 }}>✅ 造型師回饋已完成</div>
+                <div style={{ fontWeight: 750, fontSize: 17 }}>造型師回饋已完成</div>
                 <div style={{ marginTop: 4, fontSize: 13, color: "rgba(0,0,0,0.55)" }}>{mixExplainResult.styleName || "自選搭配"}</div>
               </div>
-              <div style={{ fontSize: 12, fontWeight: 900, color: "#047857", background: "rgba(16,185,129,0.10)", padding: "6px 10px", borderRadius: 999 }}>適合度 {Math.round((Number(mixExplainResult.compatibility || 0.7))*100)}%</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#047857", background: "rgba(16,185,129,0.10)", padding: "6px 10px", borderRadius: 999 }}>適合度 {Math.round((Number(mixExplainResult.compatibility || 0.7))*100)}%</div>
             </div>
             <div style={{ marginTop: 10, fontSize: 14, lineHeight: 1.55, color: "rgba(0,0,0,0.78)" }}>{mixExplainResult.summary || "AI 已完成解析。"}</div>
             <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -2658,26 +2490,27 @@ export default function App() {
           </div>
         )}
         <div style={{ marginTop: 12, display: "grid", gap: 12 }}>
-          {timeline.slice(0, 20).map((t) => (
+          <Week entries={timeline} itemsFor={itemsFor} render={t=>(
             <div key={t.id} style={styles.card}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                 <div>
-                  <div style={{ fontWeight: 1000 }}>{t.title}</div>
+                  <div style={{ fontWeight: 750 }}>{t.title}</div>
                   <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)", marginTop: 4 }}>
-                    {fmtDate(t.createdAt)} · {t.styleName} · conf {Math.round((t.confidence ?? 0.75) * 100)}%
+                    {[fmtDate(t.createdAt), t.styleName, t.woreAt ? "已穿著" : "已收藏"].filter(Boolean).join(" · ")}
                   </div>
                 </div>
-                <button style={styles.btn} onClick={() => deleteTimeline(t.id)}>🗑️</button>
+                <button style={styles.btn} onClick={() => deleteTimeline(t.id)} aria-label="刪除"><Trash2 size={16}/></button>
               </div>
-              <div style={{ marginTop: 10 }}>{renderOutfit(t.outfit)}</div>
+              <OutfitCollage items={itemsFor(t.outfit)} onZoom={handleViewFullImage}/>
+              <details><summary>這套穿搭的單品</summary>{renderOutfit(t.outfit)}</details>
               <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-                <div style={{ fontSize: 12, fontWeight: 800, color: "rgba(0,0,0,0.55)" }}>穿後感受</div>
+                <div style={{ fontSize: 12, fontWeight: 650, color: "rgba(0,0,0,0.55)" }}>穿後感受</div>
                 {["滿意", "普通", "不滿意"].map((label) => (
                   <button key={label} style={styles.chip(t.satisfaction === label)} onClick={() => markTimelineSatisfaction(t.id, label)}>{label}</button>
                 ))}
               </div>
             </div>
-          ))}
+          )}/>
         </div>
       </div>
     );
@@ -2686,11 +2519,11 @@ export default function App() {
   function SettingsPage() {
     return (
       <div style={{ padding: contentPad }}>
-        <SectionTitle title="個人設定" />
+        <header className="page-heading"><h1>設定</h1><small>{version?.appVersion} {version?.git?.commit?.slice(0,7)}</small></header>
         <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: isPhone ? "1fr" : "1.2fr 1fr", gap: 12 }}>
           <div style={styles.card}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-              <div style={{ fontWeight: 1000 }}>🔑 Gemini API Key（BYOK）</div>
+              <div style={{ fontWeight: 750 }}>Gemini API 金鑰</div>
               <button style={styles.btn} onClick={() => setShowKeyEditor(v => !v)}>{showKeyEditor ? "收合" : (geminiKey ? "已設定" : "設定")}</button>
             </div>
             <div style={{ marginTop: 6, fontSize: 12, color: "rgba(0,0,0,0.6)" }}>目前：{maskedKey(geminiKey)}</div>
@@ -2707,7 +2540,7 @@ export default function App() {
           </div>
 
           <div style={styles.card}>
-            <div style={{ fontWeight: 1000, marginBottom: 8 }}>📍 城市設定</div>
+            <div style={{ fontWeight: 750, marginBottom: 8 }}>城市設定</div>
             <div style={{ display: "grid", gap: 8 }}>
               <div style={styles.segmentWrap}>
                 {["全部", "台北", "新竹", ...customCities.filter((c) => !["台北", "新竹"].includes(c))].slice(0, 8).map((x) => (
@@ -2727,7 +2560,7 @@ export default function App() {
               <div style={{ fontSize: 11, color: "rgba(0,0,0,0.55)" }}>輸入新城市後按查詢，會自動加入上方快捷城市。</div>
             </div>
 
-            <div style={{ fontWeight: 1000, marginTop: 14 }}>🌤️ 天氣</div>
+            <div style={{ fontWeight: 750, marginTop: 14 }}>天氣</div>
             <div style={{ marginTop: 8, fontSize: 14 }}>{weatherCodeMeta(weather?.now?.code, weather?.now?.feelsLikeC).icon} {weather.city || "定位中"} · 體感 {weather?.now?.feelsLikeC ?? "--"}°C</div>
             <div style={{ marginTop: 6, fontSize: 13, color: "rgba(0,0,0,0.55)" }}>
               {weather.error ? weather.error : `溫度 ${weather?.now?.tempC ?? "--"}°C｜濕度 ${weather?.now?.humidity ?? "--"}%`}
@@ -2737,7 +2570,7 @@ export default function App() {
         </div>
 
         <div style={{ marginTop: 12, ...styles.card }}>
-          <div style={{ fontWeight: 1000, marginBottom: 8 }}>User Profile（個人設定）</div>
+          <div style={{ fontWeight: 750, marginBottom: 8 }}>身形與穿衣偏好</div>
 
           {/* 1. 性別（最前面） */}
           <div style={{ marginBottom: 10 }}>
@@ -2840,6 +2673,8 @@ export default function App() {
   
     function openBatchPicker() {
     setAddErr("");
+    setCatFilter("全部");
+    setClosetQuery("");
     setAddOpen(true);
     setAddStage("batch");
     setTimeout(() => {
@@ -2854,6 +2689,8 @@ async function onPickFilesBatch(files) {
 
     const useAI = Boolean(getActiveGeminiKey());
 
+    setCatFilter("全部");
+    setClosetQuery("");
     setAddOpen(true);
     setAddStage("batch");
     setAddDraft(null);
@@ -2909,7 +2746,7 @@ async function onPickFilesBatch(files) {
 
         setAddImage(thumbBase64);
 
-        // ✅ 與單品入庫一致的 task 名稱：vision
+        // 與單品入庫一致的 task 名稱：vision
         const j = useAI ? await apiPostGemini({ task: "vision", imageDataUrl: aiBase64 }) : {};
         if (j.error && !j.name) throw new Error(j.error);
 
@@ -3000,10 +2837,12 @@ async function onPickFilesBatch(files) {
 
 return (
   <ErrorBoundary>
-  <div className="wardrobe-shell" style={styles.page}>
-      {tab !== "spin" && <TopBar />}
-
-      <div style={{ display: addOpen ? "block" : "none", padding: "0 16px 18px" }}>
+  <div className="wardrobe-shell">
+      <Navigation tab={tab} go={key=>{setAddOpen(false); setTab(key);}}
+        disabled={loading || batchProgress?.running} city={location==="全部"?"全部地點":location}
+        temperature={weather?.now?.tempC}>{weatherMenu()}</Navigation>
+      <div className="canvas">
+      <div className="add-screen" style={{ display: addOpen ? "block" : "none" }}>
         <SectionTitle
           title="新衣入庫"
           right={
@@ -3050,7 +2889,7 @@ return (
                 border: isInfo ? "1px solid rgba(16,185,129,0.22)" : "1px solid rgba(255,0,0,0.15)",
               }}
             >
-              <div style={{ fontWeight: 1000, color: isInfo ? "#0f766e" : "red" }}>
+              <div style={{ fontWeight: 750, color: isInfo ? "#0f766e" : "red" }}>
                 {isSuccess ? "匯入完成" : isManual ? "手動入庫" : msg.startsWith("批量匯入已中止") ? "已中止" : "發生錯誤"}
               </div>
               <div style={{ fontSize: 13, color: "rgba(0,0,0,0.75)", marginTop: 6 }}>{msg}</div>
@@ -3061,7 +2900,7 @@ return (
         {batchProgress && (
           <div style={{ marginTop: 12, padding: 12, borderRadius: 14, background: "rgba(0,0,0,0.03)", border: "1px solid rgba(0,0,0,0.08)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-              <div style={{ fontWeight: 900 }}>批量匯入進度</div>
+              <div style={{ fontWeight: 700 }}>批量匯入進度</div>
               {batchProgress.running && (
                 <button
                   style={{ ...styles.btnGhost, padding: "6px 10px", minHeight: 32 }}
@@ -3082,7 +2921,7 @@ return (
               <div style={{
                 width: `${batchProgress.total ? Math.min(100, Math.round((batchProgress.current / batchProgress.total) * 100)) : 0}%`,
                 height: "100%",
-                background: batchProgress.cancelled ? "#999" : "linear-gradient(90deg,#6f5cff,#9f8bff)"
+                background: batchProgress.cancelled ? "#999" : "#805e50"
               }} />
             </div>
             <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 8, fontSize: 12, color: "rgba(0,0,0,0.7)" }}>
@@ -3100,7 +2939,7 @@ return (
 
         {!addImage && (
           <div style={{ marginTop: 12, ...styles.card }}>
-            <div style={{ fontWeight: 1000, marginBottom: 8 }}>提示</div>
+            <div style={{ fontWeight: 750, marginBottom: 8 }}><ImagePlus size={32}/> 加入衣物照片</div>
             <div style={{ fontSize: 13, color: "rgba(0,0,0,0.65)", lineHeight: 1.5 }}>
               {geminiKey ? "照片會用 Gemini 辨識，你可以確認後再入庫。" : "上傳照片後可自行填寫名稱與分類。批量匯入會先歸為上衣，之後可編輯。"}
             </div>
@@ -3148,6 +2987,8 @@ return (
                   <input style={{ ...styles.input, flex: 1 }} value={addDraft.name} onChange={(e) => setAddDraft({ ...addDraft, name: e.target.value })} aria-label="單品名稱" placeholder="單品名稱" />
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+                  <label className="color-input">主色<input type="color" value={/^#[a-f0-9]{6}$/i.test(addDraft.colors?.dominant)?addDraft.colors.dominant:"#888888"}
+                    onChange={e=>setAddDraft({...addDraft,colors:{...addDraft.colors,dominant:e.target.value}})}/></label>
                   <select style={{ ...styles.input, width: 104 }} aria-label="單品分類" value={addDraft.category} onChange={(e) => setAddDraft({ ...addDraft, category: e.target.value })}>
                     {["上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品"].map((x) => (
                       <option key={x} value={x}>{x}</option>
@@ -3165,7 +3006,7 @@ return (
               </div>
             ) : loading ? (
               <div style={{ flex: 1, paddingTop: 10 }}>
-                <div style={{ fontWeight: 1000, fontSize: 16 }}>{addStage === "compress" ? "圖片處理中..." : "AI 智能分析中..."}</div>
+                <div style={{ fontWeight: 750, fontSize: 16 }}>{addStage === "compress" ? "圖片處理中..." : "AI 智能分析中..."}</div>
                 <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)", marginTop: 4 }}>請稍候，Genie 正在辨識材質與顏色</div>
               </div>
             ) : null}
@@ -3173,7 +3014,8 @@ return (
         )}
       </div>
 
-      <div style={{ display: addOpen ? "none" : "block" }}>
+      <div className={"screen screen-"+tab} style={{ display: addOpen ? "none" : "block" }}>
+        {tab === "stats" && <Statistics items={closetSafe} timeline={timeline} getIds={getOutfitItemIds}/>}
         {tab === "closet" && renderCloset()}
         {tab === "spin" && <Turntable />}
         {tab === "mix" && renderMix()}
@@ -3182,25 +3024,7 @@ return (
         {tab === "settings" && SettingsPage()}
       </div>
 
-      <nav style={styles.nav} aria-label="主要導覽">
-        {[
-          ["closet", "👕", "衣櫥"],
-          ["mix", "🧩", "搭配"],
-          ["stylist", "✨", "造型師"],
-          ["hub", "📚", "收藏與日誌"],
-          ["settings", "⚙️", "設定"],
-        ].map(([key, icon, label]) => (
-          <button key={key} style={styles.navBtn(tab === key)} aria-current={tab === key ? "page" : undefined}
-            disabled={loading || batchProgress?.running}
-            onClick={() => { setAddOpen(false); setTab(key); }}>
-            <span aria-hidden="true" style={styles.navIcon}>{icon}</span>
-            <span style={{ ...styles.navText, display: "block" }}>{label}</span>
-          </button>
-        ))}
-      </nav>
-
-
-
+      </div>
       {editOpen && editDraft && (
         <div
           style={{
@@ -3231,7 +3055,7 @@ return (
           >
             <div style={{ width: 44, height: 4, borderRadius: 999, background: "rgba(0,0,0,0.12)", margin: "0 auto 10px" }} />
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-              <div style={{ fontWeight: 1000, fontSize: 16 }}>編輯單品</div>
+              <div style={{ fontWeight: 750, fontSize: 16 }}>編輯單品</div>
               <button
                 style={styles.btnGhost}
                 onClick={() => {
@@ -3244,6 +3068,8 @@ return (
             </div>
 
             <div style={{ display: "grid", gap: 10 }}>
+              <label className="color-input">單品主色<input type="color" value={/^#[a-f0-9]{6}$/i.test(editDraft.color)?editDraft.color:"#888888"}
+                onChange={e=>setEditDraft({...editDraft,color:e.target.value})}/></label>
               <img className="photo-check" alt="單品預覽" src={editDraft.photo || getItemById(editDraft.id)?.image}/>
               <RemoveBackground disabled={loading} source={originalPhoto}
                 onApply={photo=>setEditDraft(d=>d && {...d,photo})}/>
@@ -3253,7 +3079,7 @@ return (
                   catch {alert("無法讀取原圖");}
                 }}>還原原圖</button>}
               <div>
-                <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>名稱</div>
+                <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>名稱</div>
                 <input
                   style={{ ...styles.input, width: "100%" }}
                   value={editDraft.name}
@@ -3264,7 +3090,7 @@ return (
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>種類</div>
+                  <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>種類</div>
                   <select
                     style={{ ...styles.input, width: "100%" }}
                     value={editDraft.category}
@@ -3277,7 +3103,7 @@ return (
                 </div>
 
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>地點</div>
+                  <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>地點</div>
                   <select
                     style={{ ...styles.input, width: "100%" }}
                     value={editDraft.location}
@@ -3291,7 +3117,7 @@ return (
               </div>
 
               <div>
-                <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>風格</div>
+                <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>風格</div>
                 <input
                   style={{ ...styles.input, width: "100%" }}
                   value={editDraft.style}
@@ -3302,7 +3128,7 @@ return (
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>適溫最低</div>
+                  <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>適溫最低</div>
                   <input
                     type="number"
                     style={{ ...styles.input, width: "100%" }}
@@ -3311,7 +3137,7 @@ return (
                   />
                 </div>
                 <div>
-                  <div style={{ fontSize: 12, fontWeight: 800, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>適溫最高</div>
+                  <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>適溫最高</div>
                   <input
                     type="number"
                     style={{ ...styles.input, width: "100%" }}
@@ -3335,15 +3161,15 @@ return (
             <div style={{ width: 44, height: 4, borderRadius: 999, background: "rgba(0,0,0,0.12)", margin: "0 auto 10px" }} />
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
               <div>
-                <div style={{ fontWeight: 1000, fontSize: 18 }}>自選搭配完整回饋</div>
+                <div style={{ fontWeight: 750, fontSize: 18 }}>自選搭配完整回饋</div>
                 <div style={{ marginTop: 4, fontSize: 13, color: "rgba(0,0,0,0.55)" }}>{mixExplainResult.styleName || "自選搭配"} · 適合度 {Math.round((Number(mixExplainResult.compatibility || 0.7))*100)}%</div>
               </div>
               <button style={styles.btnGhost} onClick={() => setShowMixOverlay(false)}>關閉</button>
             </div>
             <div style={{ marginTop: 12, fontSize: 14, lineHeight: 1.6, color: "rgba(0,0,0,0.8)" }}>{mixExplainResult.summary}</div>
-            {Array.isArray(mixExplainResult.goodPoints) && mixExplainResult.goodPoints.length ? <div style={{ marginTop: 12 }}><div style={{ fontWeight: 900, marginBottom: 6 }}>合適的地方</div><ul style={{ margin: 0, paddingLeft: 18 }}>{mixExplainResult.goodPoints.map((x, i) => <li key={i} style={{ marginBottom: 6 }}>{x}</li>)}</ul></div> : null}
-            {Array.isArray(mixExplainResult.risks) && mixExplainResult.risks.length ? <div style={{ marginTop: 12 }}><div style={{ fontWeight: 900, marginBottom: 6 }}>需要注意</div><ul style={{ margin: 0, paddingLeft: 18 }}>{mixExplainResult.risks.map((x, i) => <li key={i} style={{ marginBottom: 6 }}>{x}</li>)}</ul></div> : null}
-            {Array.isArray(mixExplainResult.tips) && mixExplainResult.tips.length ? <div style={{ marginTop: 12 }}><div style={{ fontWeight: 900, marginBottom: 6 }}>修正與加分建議</div><ul style={{ margin: 0, paddingLeft: 18 }}>{mixExplainResult.tips.map((x, i) => <li key={i} style={{ marginBottom: 6 }}>{x}</li>)}</ul></div> : null}
+            {Array.isArray(mixExplainResult.goodPoints) && mixExplainResult.goodPoints.length ? <div style={{ marginTop: 12 }}><div style={{ fontWeight: 700, marginBottom: 6 }}>合適的地方</div><ul style={{ margin: 0, paddingLeft: 18 }}>{mixExplainResult.goodPoints.map((x, i) => <li key={i} style={{ marginBottom: 6 }}>{x}</li>)}</ul></div> : null}
+            {Array.isArray(mixExplainResult.risks) && mixExplainResult.risks.length ? <div style={{ marginTop: 12 }}><div style={{ fontWeight: 700, marginBottom: 6 }}>需要注意</div><ul style={{ margin: 0, paddingLeft: 18 }}>{mixExplainResult.risks.map((x, i) => <li key={i} style={{ marginBottom: 6 }}>{x}</li>)}</ul></div> : null}
+            {Array.isArray(mixExplainResult.tips) && mixExplainResult.tips.length ? <div style={{ marginTop: 12 }}><div style={{ fontWeight: 700, marginBottom: 6 }}>修正與加分建議</div><ul style={{ margin: 0, paddingLeft: 18 }}>{mixExplainResult.tips.map((x, i) => <li key={i} style={{ marginBottom: 6 }}>{x}</li>)}</ul></div> : null}
             <div style={{ marginTop: 14, display: "flex", gap: 8, flexWrap: "wrap" }}>
               <button style={styles.btnPrimary} onClick={saveMixExplainToFavorite}>收藏這套</button>
             </div>

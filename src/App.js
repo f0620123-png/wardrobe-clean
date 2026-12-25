@@ -856,28 +856,58 @@ export default function App() {
     }finally{setLoading(false);}
   }
 
-  async function generateGhostPhoto(mode) {
-    if (!addOriginal || loading) return;
-    setLoading(true);
-    if(!window.confirm("將這張照片傳至 Gemini 生成圖片。請先確認你的帳戶可免費使用圖片生成，如費用不明請取消。已確認免費並同意傳送？")){
-      setLoading(false);
-      return;
+  function reconstructionControls(editing) {
+    const draft = editing ? editDraft : null;
+    const busy = editing ? draft.generating : addStage === "ghost";
+    async function generate(mode) {
+      if (loading || !geminiKey) return;
+      if (!window.confirm("將這件衣物的原圖傳至 Gemini 生成圖片。請先確認你的帳戶可免費使用圖片生成，如費用不明請取消。已確認免費並同意傳送？")) return;
+      setLoading(true);
+      if (editing) {
+        setEditDraft(d => ({...d, generating:true, generationError:""}));
+      } else {
+        setAddStage("ghost");
+        setGhostError("");
+      }
+      try {
+        const source = editing ? await originalPhoto() : addOriginal;
+        if (!source) throw new Error("無法讀取原圖。");
+        const imageDataUrl = await compressImage(source, 1200, .85);
+        const result = await apiPostGemini({task:mode, imageDataUrl});
+        const photo = result.imageDataUrl;
+        if (!photo) throw new Error("沒有收到處理後的照片。");
+        await compressImage(photo, 180, .5);
+        const reconstruction = mode === "flatLay" ? "平鋪重建" : "幽靈模特";
+        if (editing) {
+          setEditDraft(d => ({...d, photo, reconstruction}));
+        } else {
+          setGeneratedMode(reconstruction);
+          setGhostImage(photo);
+          setUseGhostImage(true);
+        }
+      } catch (error) {
+        const message = error.message || "照片處理失敗，請稍後重試。";
+        if (editing) setEditDraft(d => ({...d, generationError:message}));
+        else setGhostError(message);
+      } finally {
+        if (editing) setEditDraft(d => ({...d, generating:false}));
+        else setAddStage("confirm");
+        setLoading(false);
+      }
     }
-    setAddStage("ghost");
-    setGhostError("");
-    try {
-      const result = await apiPostGemini({ task: mode, imageDataUrl: await compressImage(addOriginal,1200,.85) });
-      if (!result.imageDataUrl) throw new Error("沒有收到處理後的照片。");
-      await compressImage(result.imageDataUrl, 180, 0.5);
-      setGeneratedMode(mode==="flatLay"?"平鋪重建":"幽靈模特");
-      setGhostImage(result.imageDataUrl);
-      setUseGhostImage(true);
-    } catch (error) {
-      setGhostError(error.message || "照片處理失敗，仍可使用原圖入庫。");
-    } finally {
-      setLoading(false);
-      setAddStage("confirm");
-    }
+    return (
+      <section className="reconstruct" aria-label="AI 商品圖">
+        <strong>AI 商品圖</strong>
+        <div>
+          <button style={styles.btn} disabled={loading || !geminiKey} onClick={()=>generate("ghostMannequin")}>幽靈模特</button>
+          <button style={styles.btn} disabled={loading || !geminiKey} onClick={()=>generate("flatLay")}>平鋪重建</button>
+        </div>
+        <small>{geminiKey ? "確認後會傳送原圖至 Gemini。合成圖會推測遮擋處，請核對剪裁和花紋。" : "請先到「設定」填入支援圖片生成的 Gemini API 金鑰。"}</small>
+        {busy && <small role="status">正在生成商品圖…</small>}
+        {draft?.generationError && <small role="alert">{draft.generationError}</small>}
+        {draft?.reconstruction && <strong>AI 合成 · {draft.reconstruction}{draft.photo ? "（尚未儲存）" : ""}</strong>}
+      </section>
+    );
   }
 
   // 優化：加入 IndexedDB 大圖存儲與 AI 解析
@@ -1915,6 +1945,7 @@ export default function App() {
   function openEditItem(item) {
     if (!item) return;
     setEditDraft({
+      reconstruction: item.reconstruction || "",
       color: item.colors?.dominant,
       id: item.id,
       name: item.name || "",
@@ -1956,7 +1987,7 @@ export default function App() {
         if (x.id !== editDraft.id) return x;
         return {
           ...x, ...photo,
-          reconstruction:editDraft.photo?"":x.reconstruction,
+          reconstruction:editDraft.reconstruction,
           colors: {...x.colors, dominant:editDraft.color},
           name: String(editDraft.name || "").trim() || x.name || "未命名單品",
           category: editDraft.category || x.category || "上衣",
@@ -3055,12 +3086,7 @@ return (
                 ))}
               </div>
             ) : null}
-            {geminiKey && <div className="reconstruct">
-              <p>Gemini 合成圖會推測被遮住的部分，請檢查剪裁和花紋。</p>
-              <button style={styles.btn} disabled={loading} onClick={()=>generateGhostPhoto("ghostMannequin")}>幽靈模特</button>
-              <button style={styles.btn} disabled={loading} onClick={()=>generateGhostPhoto("flatLay")}>平鋪重建</button>
-              {addStage==="ghost"&&<p>生成中…</p>}
-            </div>}
+            {reconstructionControls(false)}
             {generatedMode&&<p>處理圖為 AI 合成 · {generatedMode}</p>}
             {ghostImage && <p>請確認印花、鈕扣和剪裁是否符合原衣。使用處理圖時，衣櫥也會保留原圖。</p>}
             {ghostError && <p role="alert">{ghostError}</p>}
@@ -3168,13 +3194,14 @@ return (
               <QuickCut disabled={loading} onBusy={setLoading} source={originalPhoto}
                 onApply={async ({image})=>{
                   const color=await sampleColor(image);
-                  setEditDraft(d=>d&&({...d,photo:image,color:color||d.color}));
+                  setEditDraft(d=>d&&({...d,reconstruction:"",generationError:"",photo:image,color:color||d.color}));
                 }}/>
+              {reconstructionControls(true)}
               <RemoveBackground disabled={loading} source={originalPhoto}
-                onApply={photo=>setEditDraft(d=>d && {...d,photo})}/>
+                onApply={photo=>setEditDraft(d=>d && {...d,photo,reconstruction:"",generationError:""})}/>
               {(editDraft.photo || getItemById(editDraft.id)?.hasOriginalPhoto) &&
                 <button disabled={loading} style={styles.btnGhost} onClick={async()=>{
-                  try { const photo=await originalPhoto(); setEditDraft(d=>d && {...d,photo}); }
+                  try { const photo=await originalPhoto(); setEditDraft(d=>d && {...d,photo,reconstruction:"",generationError:""}); }
                   catch {alert("無法讀取原圖");}
                 }}>還原原圖</button>}
               <div>

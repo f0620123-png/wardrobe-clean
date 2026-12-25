@@ -1430,3 +1430,8 @@ fieldset.studio button {
 .quick-cut input {width:17px;height:17px}
 .quick-cut small {flex-basis:100%;line-height:1.6}
 .quick-cut [role=alert] {color:#943d30}
+.reconstruct {display:grid;gap:10px;background:#f7f1eb;padding:16px;border-radius:20px;margin-bottom:12px}
+.reconstruct > div {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.reconstruct small {line-height:1.6}
+.reconstruct button:disabled {opacity:.55}
+.reconstruct [role=alert] {color:#943d30}

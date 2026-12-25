@@ -1,3 +1,4 @@
+import QuickCut from "./QuickCut";
 import React, { useRef, useState, useEffect } from "react";
 import { selectRegion } from "../lib/selection";
 import { mask } from "../lib/cutout";
@@ -152,7 +153,7 @@ function extract(img, points, selection) {
   };
 }
 
-export default function CutoutDesk({ save, back }) {
+export default function CutoutDesk({ save, back, onBusy }) {
   const photo = useRef();
   const [src, setSrc] = useState("");
   const [name, setName] = useState("");
@@ -191,6 +192,24 @@ export default function CutoutDesk({ save, back }) {
     reader.onerror = () => setError("讀取失敗，請重選照片。");
     reader.readAsDataURL(file);
   }
+  function appendPiece(piece) {
+    const category = inferCategory(name);
+    setPieces([
+      ...pieces,
+      {
+        ...piece,
+        category,
+        name: pieces.length ? category + " " + (pieces.length + 1) : name,
+        style: "休閒",
+      },
+    ]);
+    setPoints([]);
+    setRemove(false);
+    requestAnimationFrame(() =>
+      result.current?.scrollIntoView({ block: "center" }),
+    );
+    setError("");
+  }
   function add() {
     try {
       const piece = extract(
@@ -198,22 +217,7 @@ export default function CutoutDesk({ save, back }) {
         points,
         manual ? null : overlay.current,
       );
-      const category = inferCategory(name);
-      setPieces([
-        ...pieces,
-        {
-          ...piece,
-          category,
-          name: pieces.length ? category + " " + (pieces.length + 1) : name,
-          style: "休閒",
-        },
-      ]);
-      setPoints([]);
-      setRemove(false);
-      requestAnimationFrame(() =>
-        result.current?.scrollIntoView({ block: "center" }),
-      );
-      setError("");
+      appendPiece(piece);
     } catch (e) {
       setError(e.message);
     }
@@ -253,6 +257,22 @@ export default function CutoutDesk({ save, back }) {
           </>
         ) : (
           <>
+            <QuickCut
+              source={() => src}
+              disabled={busy}
+              onBusy={(value) => {
+                setBusy(value);
+                onBusy(value);
+              }}
+              onApply={async ({ image, size }, soften) =>
+                appendPiece({
+                  image,
+                  size,
+                  processed: soften ? "已修邊、淡化皺摺" : "已修邊",
+                  dominant: (await sampleColor(image)) || "#888888",
+                })
+              }
+            />
             <div className="switch">
               {["點選單件", "手動描邊"].map((m, i) => (
                 <button
@@ -421,6 +441,12 @@ export default function CutoutDesk({ save, back }) {
           <article key={i} ref={i === pieces.length - 1 ? result : null}>
             <a href={p.image} download={p.name + ".png"}>
               <img className="photo-check" alt={p.name} src={p.image} />
+              {p.processed && (
+                <small>
+                  {p.processed}
+                  <br />
+                </small>
+              )}
               下載 PNG
               <br />
               {p.size}

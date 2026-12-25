@@ -1,3 +1,4 @@
+import QuickCut from "./components/QuickCut";
 import CutoutDesk,{inferCategory,sampleColor} from "./components/CutoutDesk";
 import WearReview from "./components/WearReview";
 import {saveCutouts} from "./db";
@@ -3004,6 +3005,12 @@ return (
 
         {addDraft && (
           <section className="ghost-photo" aria-label="衣物照片處理">
+            <QuickCut disabled={loading} onBusy={setLoading} source={()=>addOriginal}
+              onApply={async ({image})=>{
+                const color=await sampleColor(image);
+                if(color)setAddDraft(d=>({...d,colors:{...d.colors,dominant:color}}));
+                setGeneratedMode("");setGhostImage(image);setUseGhostImage(true);setGhostError("");
+              }}/>
             <RemoveBackground key={addDraft.id} disabled={loading} source={()=>addOriginal}
               onApply={url=>{setGeneratedMode("");setGhostImage(url);setUseGhostImage(true);setGhostError("");}}/>
             {ghostImage ? (
@@ -3070,7 +3077,7 @@ return (
       </div>
 
       <div className={"screen screen-"+tab} style={{ display: addOpen ? "none" : "block" }}>
-        {tab === "cutout" && <CutoutDesk back={()=>setTab("closet")} save={storePieces}/>}
+        {tab === "cutout" && <CutoutDesk onBusy={setLoading} back={()=>setTab("closet")} save={storePieces}/>}
         {tab === "stats" && <>
           <Statistics items={closetSafe} timeline={timeline} getIds={getOutfitItemIds}/>
           <WearReview items={closetSafe} timeline={timeline} getIds={getOutfitItemIds} choose={item=>startMixFromCloset([item])}/>
@@ -3130,6 +3137,11 @@ return (
               <label className="color-input">單品主色<input type="color" value={/^#[a-f0-9]{6}$/i.test(editDraft.color)?editDraft.color:"#888888"}
                 onChange={e=>setEditDraft({...editDraft,color:e.target.value})}/></label>
               <img className="photo-check" alt="單品預覽" src={editDraft.photo || getItemById(editDraft.id)?.image}/>
+              <QuickCut disabled={loading} onBusy={setLoading} source={originalPhoto}
+                onApply={async ({image})=>{
+                  const color=await sampleColor(image);
+                  setEditDraft(d=>d&&({...d,photo:image,color:color||d.color}));
+                }}/>
               <RemoveBackground disabled={loading} source={originalPhoto}
                 onApply={photo=>setEditDraft(d=>d && {...d,photo})}/>
               {(editDraft.photo || getItemById(editDraft.id)?.hasOriginalPhoto) &&

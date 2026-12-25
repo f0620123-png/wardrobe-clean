@@ -1425,3 +1425,8 @@ fieldset.studio button {
 .desk label input[type="range"] {flex:1;min-width:100px}
 .desk .action-row {gap:12px}
 .desk .switch button {font-size:14px;padding:10px}
+.quick-cut {display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px;margin:12px 0 18px;padding:16px;background:#f7f1eb;border-radius:20px}
+.quick-cut label,.desk .quick-cut label {display:flex;align-items:center;gap:5px;margin:0;font-size:14px}
+.quick-cut input {width:17px;height:17px}
+.quick-cut small {flex-basis:100%;line-height:1.6}
+.quick-cut [role=alert] {color:#943d30}

@@ -1,3 +1,4 @@
+import {loadFullImage} from "../db";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -220,6 +221,13 @@ function Rack({ items, renderProduct }) {
 
 function Detail({ item, onClose, actions, selected, openAdd }) {
   const dialog = useRef();
+  const [full,setFull]=useState("");
+  useEffect(()=>{
+    if(item.cell!==undefined)return;
+    let active=true;
+    loadFullImage(item.id).then(url=>{if(active&&url)setFull(url);}).catch(()=>{});
+    return ()=>{active=false;};
+  },[item.id,item.cell]);
   useEffect(() => {
     dialog.current.showModal();
   }, []);
@@ -246,7 +254,7 @@ function Detail({ item, onClose, actions, selected, openAdd }) {
           disabled={item.cell !== undefined}
           onClick={() => run(() => actions.zoom(item.id, item.image))}
         >
-          <Product item={item} />
+          <Product item={full?{...item,image:full}:item} />
         </button>
         <h2>{item.name}</h2>{item.reconstruction&&<small>AI 合成 · {item.reconstruction}，遮擋處由模型推測</small>}
         <p>

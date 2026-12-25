@@ -1,0 +1,5 @@
+U²-Net: Going Deeper with Nested U-Structure for Salient Object Detection
+Xuebin Qin et al. https://github.com/xuebinqin/U-2-Net (Apache-2.0)
+Unmodified U2NetP ONNX weights distributed via rembg:
+https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
+ONNX Runtime Web 1.20.1 https://github.com/microsoft/onnxruntime (MIT)

@@ -1420,3 +1420,8 @@ fieldset.studio button {
 .collection .page-heading .pill {padding:0 10px;font-size:12px}
 .collection .page-heading p {font-size:11px}
 }
+.trace canvas {position:absolute;inset:0;width:100%;height:100%;opacity:.45;pointer-events:none}
+.trace {margin-top:14px;user-select:none;-webkit-touch-callout:none}
+.desk label input[type="range"] {flex:1;min-width:100px}
+.desk .action-row {gap:12px}
+.desk .switch button {font-size:14px;padding:10px}

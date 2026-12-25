@@ -1,4 +1,5 @@
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useEffect } from "react";
+import { selectRegion } from "../lib/selection";
 import { mask } from "../lib/cutout";
 
 const categories = [
@@ -69,48 +70,60 @@ export async function sampleColor(url) {
   return dominant(pixels);
 }
 
-function keepConnected(data, w, h, start) {
-  const seen = new Uint8Array(w * h);
-  const queue = new Uint32Array(w * h);
-  let end = 0;
-  function add(i) {
-    if (seen[i] || !data[i * 4 + 3]) return;
-    seen[i] = 1;
-    queue[end++] = i;
+function previewMask(img, canvas, points, strength) {
+  const scale = Math.min(
+    1,
+    720 / Math.max(img.naturalWidth, img.naturalHeight),
+  );
+  const w = (canvas.width = Math.max(1, Math.round(img.naturalWidth * scale)));
+  const h = (canvas.height = Math.max(
+    1,
+    Math.round(img.naturalHeight * scale),
+  ));
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, w, h);
+  const frame = ctx.getImageData(0, 0, w, h);
+  const seeds = points.map(([x, y, remove]) => [
+    Math.floor((x * w) / img.naturalWidth),
+    Math.floor((y * h) / img.naturalHeight),
+    remove,
+  ]);
+  const selected = selectRegion(frame.data, w, h, seeds, strength);
+  frame.data.fill(0);
+  for (let i = 0; i < selected.length; i++) {
+    if (selected[i]) {
+      frame.data[i * 4 + 1] = 135;
+      frame.data[i * 4 + 2] = 115;
+      frame.data[i * 4 + 3] = 255;
+    }
   }
-  add(start);
-  if (!end) throw Error("選到背景了，請點選衣物內部或改用描邊。");
-  for (let j = 0; j < end; j++) {
-    const i = queue[j];
-    if (i % w) add(i - 1);
-    if (i % w < w - 1) add(i + 1);
-    if (i >= w) add(i - w);
-    if (i < w * (h - 1)) add(i + w);
-  }
-  for (let i = 0; i < w * h; i++) if (!seen[i]) data[i * 4 + 3] = 0;
+  ctx.putImageData(frame, 0, 0);
 }
 
-function extract(img, points, strength) {
-  const w = img.naturalWidth,
-    h = img.naturalHeight;
-  if (w * h > 17000000) throw Error("請先裁切至 1700 萬像素以內，再重新選取。");
+function extract(img, points, selection) {
+  const scale = Math.min(
+    1,
+    4000 / Math.max(img.naturalWidth, img.naturalHeight),
+  );
+  const w = Math.round(img.naturalWidth * scale),
+    h = Math.round(img.naturalHeight * scale);
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
-  if (points.length >= 3) {
+  if (!selection) {
     ctx.beginPath();
-    for (const [x, y] of points) ctx.lineTo(x, y);
+    for (const [x, y] of points) ctx.lineTo(x * scale, y * scale);
     ctx.closePath();
     ctx.clip("evenodd");
   }
-  ctx.drawImage(img, 0, 0);
+  ctx.drawImage(img, 0, 0, w, h);
+  if (selection) {
+    ctx.globalCompositeOperation = "destination-in";
+    ctx.drawImage(selection, 0, 0, w, h);
+  }
   const frame = ctx.getImageData(0, 0, w, h);
   const data = frame.data;
-  if (points.length === 1) {
-    mask(data, w, h, strength);
-    keepConnected(data, w, h, points[0][1] * w + points[0][0]);
-  }
   let left = w,
     right = -1,
     top = h,
@@ -146,7 +159,25 @@ export default function CutoutDesk({ save, back }) {
   const [pieces, setPieces] = useState([]);
   const [points, setPoints] = useState([]);
   const [manual, setManual] = useState(false);
-  const [strength, setStrength] = useState(35);
+  const [strength, setStrength] = useState(50);
+  const [remove, setRemove] = useState(false);
+  const overlay = useRef(null);
+  const result = useRef(null);
+  const [ready, setReady] = useState(false);
+  const [large, setLarge] = useState(false);
+  useEffect(() => {
+    if (manual || !points.length || !overlay.current) return;
+    setReady(false);
+    const request = requestAnimationFrame(() => {
+      try {
+        previewMask(photo.current, overlay.current, points, strength);
+        setReady(true);
+      } catch {
+        setError("無法預覽選區，請改用手動描邊。");
+      }
+    });
+    return () => cancelAnimationFrame(request);
+  }, [points, manual, strength]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   function load(file) {
@@ -162,7 +193,11 @@ export default function CutoutDesk({ save, back }) {
   }
   function add() {
     try {
-      const piece = extract(photo.current, points, strength);
+      const piece = extract(
+        photo.current,
+        points,
+        manual ? null : overlay.current,
+      );
       const category = inferCategory(name);
       setPieces([
         ...pieces,
@@ -174,6 +209,10 @@ export default function CutoutDesk({ save, back }) {
         },
       ]);
       setPoints([]);
+      setRemove(false);
+      requestAnimationFrame(() =>
+        result.current?.scrollIntoView({ block: "center" }),
+      );
       setError("");
     } catch (e) {
       setError(e.message);
@@ -220,6 +259,7 @@ export default function CutoutDesk({ save, back }) {
                   key={m}
                   aria-pressed={manual === !!i}
                   onClick={() => {
+                    setRemove(false);
                     setManual(!!i);
                     setPoints([]);
                     setError("");
@@ -232,13 +272,28 @@ export default function CutoutDesk({ save, back }) {
             <p>
               {manual
                 ? "沿著衣物邊緣依序點選至少三點，自動連回起點。"
-                : "適合背景素色、彼此分開的單品。點一下衣物內部。穿在身上或互相接觸的衣物請用手動描邊。"}
+                : "點一下衣服中央，綠色是要保留的範圍。漏選時點衣物補上，多選時切換「排除背景」再點背景。"}
             </p>
+            {!manual && (
+              <div className="switch">
+                <button aria-pressed={!remove} onClick={() => setRemove(false)}>
+                  ＋ 保留衣物
+                </button>
+                <button
+                  disabled={!points.length}
+                  aria-pressed={remove}
+                  onClick={() => setRemove(true)}
+                >
+                  － 排除背景
+                </button>
+              </div>
+            )}
             <div
               className="trace"
               onClick={(e) => {
                 const rect = e.currentTarget.getBoundingClientRect(),
                   img = photo.current;
+                if (!img.naturalWidth || busy) return;
                 const point = [
                   Math.min(
                     img.naturalWidth - 1,
@@ -254,12 +309,20 @@ export default function CutoutDesk({ save, back }) {
                     ),
                   ),
                 ];
-                setPoints(manual ? [...points, point] : [point]);
+                setReady(false);
+                setPoints([...points, manual ? point : [...point, remove]]);
                 setError("");
               }}
             >
               <img
                 ref={photo}
+                draggable={false}
+                onLoad={(e) =>
+                  setLarge(
+                    Math.max(e.target.naturalWidth, e.target.naturalHeight) >
+                      4000,
+                  )
+                }
                 src={src}
                 alt="待選取的衣物"
                 onError={() => {
@@ -267,24 +330,27 @@ export default function CutoutDesk({ save, back }) {
                   setError("無法解碼，請改用 JPG 或 PNG。");
                 }}
               />
+              {!manual && !!points.length && <canvas ref={overlay} />}
               {!!points.length && (
                 <svg
                   viewBox={`0 0 ${photo.current.naturalWidth} ${photo.current.naturalHeight}`}
                 >
-                  <polygon
-                    points={points.join(" ")}
-                    fill="#f0c59655"
-                    stroke="white"
-                    strokeWidth="2"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                  {points.map(([x, y], i) => (
+                  {manual && (
+                    <polygon
+                      points={points.join(" ")}
+                      fill="#f0c59655"
+                      stroke="white"
+                      strokeWidth="2"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
+                  {points.map(([x, y, negative], i) => (
                     <circle
                       key={i}
                       cx={x}
                       cy={y}
-                      r={photo.current.naturalWidth / 80}
-                      fill="#805e50"
+                      r={photo.current.naturalWidth / 48}
+                      fill={negative ? "#be3543" : "#006953"}
                       stroke="white"
                       vectorEffect="non-scaling-stroke"
                     />
@@ -294,19 +360,27 @@ export default function CutoutDesk({ save, back }) {
             </div>
             {!manual && (
               <label>
-                去背強度 {strength}
+                收窄選區 {strength}
                 <input
                   type="range"
-                  min="1"
-                  max="130"
+                  min="0"
+                  max="100"
                   value={strength}
-                  onChange={(e) => setStrength(+e.target.value)}
+                  onChange={(e) => {
+                    setReady(false);
+                    setStrength(+e.target.value);
+                  }}
                 />
               </label>
             )}
+            {large && <p>大圖匯出長邊最多 4000 像素，入庫保留原檔。</p>}
             <div className="action-row">
               <button
-                onClick={() => setPoints(points.slice(0, -1))}
+                onClick={() => {
+                  setReady(false);
+                  if (points.length === 1) setRemove(false);
+                  setPoints(points.slice(0, -1));
+                }}
                 disabled={!points.length}
               >
                 復原一點
@@ -314,14 +388,21 @@ export default function CutoutDesk({ save, back }) {
               <button
                 className="solid"
                 onClick={add}
-                disabled={points.length < (manual ? 3 : 1)}
+                disabled={manual ? points.length < 3 : !points.length || !ready}
               >
-                取出單品
+                {manual && points.length < 3
+                  ? "再點 " + (3 - points.length) + " 點"
+                  : !points.length
+                    ? "先點照片上的衣物"
+                    : !manual && !ready
+                      ? "預覽中…"
+                      : "取出單品"}
               </button>
               {!pieces.length && (
                 <button
                   onClick={() => {
                     setPoints([]);
+                    setRemove(false);
                     setSrc("");
                   }}
                 >
@@ -337,7 +418,7 @@ export default function CutoutDesk({ save, back }) {
           </p>
         )}
         {pieces.map((p, i) => (
-          <article key={i}>
+          <article key={i} ref={i === pieces.length - 1 ? result : null}>
             <a href={p.image} download={p.name + ".png"}>
               <img className="photo-check" alt={p.name} src={p.image} />
               下載 PNG

@@ -77,7 +77,7 @@ async function callGenerateContent({ modelName, key, parts }) {
 
 const MAX_IMAGE_DATA_LENGTH = 3_500_000;
 
-async function generateGarmentPhoto(imageDataUrl, key, res) {
+async function generateGarmentPhoto(imageDataUrl, key, res, taskName) {
   const image = typeof imageDataUrl === "string" && imageDataUrl.length <= MAX_IMAGE_DATA_LENGTH
     ? /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(imageDataUrl)
     : null;
@@ -92,7 +92,7 @@ async function generateGarmentPhoto(imageDataUrl, key, res) {
       body: JSON.stringify({
         contents: [{ parts: [
           { inlineData: { mimeType: image[1], data: image[2] } },
-          { text: "Edit the supplied photo into a front-facing ghost mannequin catalog photograph of the same garment. Remove the original background, hanger, person, hands, and mannequin entirely. Use a clean solid white studio background. Show only the garment, naturally filled out at the shoulders, neckline and sleeves where applicable. Smooth incidental wrinkles and keep natural drape and structural folds. Preserve the original silhouette, proportions, colors, fabric texture, seams, buttons, pockets, patterns, and visible logos. Do not add accessories or invent garment details; keep obscured areas understated. Center the entire garment with breathing room on all sides. Return one image." },
+          { text: taskName==="flatLay" ? "Create a synthetic overhead catalog flat lay of the visible garment alone, front up on plain white. No wearer, body, skin, hanger, props or mannequin. Preserve fabric, color, seams, print and logos. Avoid adding unseen details. Return only the garment image." : "Edit the supplied photo into a front-facing ghost mannequin catalog photograph of the same garment. Remove the original background, hanger, person, hands, and mannequin entirely. Use a clean solid white studio background. Show only the garment, naturally filled out at the shoulders, neckline and sleeves where applicable. Smooth incidental wrinkles and keep natural drape and structural folds. Preserve the original silhouette, proportions, colors, fabric texture, seams, buttons, pockets, patterns, and visible logos. Do not add accessories or invent garment details; keep obscured areas understated. Center the entire garment with breathing room on all sides. Return one image." },
         ] }],
         generationConfig: {
           responseModalities: ["IMAGE"],
@@ -105,7 +105,7 @@ async function generateGarmentPhoto(imageDataUrl, key, res) {
   if (!response.ok) {
     if (response.status === 429) return res.status(429).json({ error: "Gemini 圖片額度暫時不足，請稍後再試。" });
     if ([400, 401, 403, 404].includes(response.status)) {
-      return res.status(422).json({ error: "請確認 Gemini 金鑰有權使用圖片生成模型，且帳戶已啟用所需計費。" });
+      return res.status(422).json({ error: "請確認 Gemini 圖片模型可用及免費額度，或改用本機摳圖。" });
     }
     return res.status(502).json({ error: "Gemini 圖片處理暫時無法使用。" });
   }
@@ -149,10 +149,10 @@ export default async function handler(req, res) {
 
     const taskName = task === 'gapAdvice' ? 'closetGap' : task === 'closet_gap' ? 'closetGap' : task;
 
-    if (taskName === "ghostMannequin") {
+    if (taskName === "ghostMannequin" || taskName === "flatLay") {
       if (req.method !== "POST") return res.status(405).json({ error: "請使用 POST。" });
       try {
-        return await generateGarmentPhoto(imageDataUrl, KEY, res);
+        return await generateGarmentPhoto(imageDataUrl, KEY, res, taskName);
       } catch {
         return res.status(502).json({ error: "圖片處理逾時或暫時失敗，請稍後再試。" });
       }
@@ -230,7 +230,7 @@ AI記憶(偏好)：${styleMemory || "無"}
 場合：${occasion}，風格偏好：${style}，目前溫度：${tempC ? tempC + "度" : "未知"}，地點：${location}。
 使用者資料：${profilePromptBlock(profile)}。請注意不同性別/視角的版型重點與審美差異（例如肩線、腰臀比例、整體比例感），但避免刻板印象。
 AI記憶(偏好)：${styleMemory || "無"}
-衣櫥清單：${JSON.stringify((closet || []).map(i => ({ id: i.id, name: i.name, category: i.category, location: i.location })))}
+衣櫥清單：${JSON.stringify((closet || []).map(i => ({ id: i.id, name: i.name, category: i.category, location: i.location, style:i.style, colors:i.colors, temp:i.temp })))}
 
 請嚴格以 JSON 格式回傳：
 {

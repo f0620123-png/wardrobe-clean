@@ -248,7 +248,7 @@ function Detail({ item, onClose, actions, selected, openAdd }) {
         >
           <Product item={item} />
         </button>
-        <h2>{item.name}</h2>
+        <h2>{item.name}</h2>{item.reconstruction&&<small>AI 合成 · {item.reconstruction}，遮擋處由模型推測</small>}
         <p>
           {[item.category, colorGroup(item), item.location || "示範單品"].join(
             " · ",
@@ -380,6 +380,7 @@ export function Collection({
           </p>
         </div>
         <div className="action-row">
+          <button className="pill cut-entry" onClick={actions.cutout}>智慧摳圖</button>
           <button className="pill" onClick={actions.spin}>
             <Rotate3d size={20} />
             360°<span className="wide">全身照</span>

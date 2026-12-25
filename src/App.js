@@ -1,3 +1,6 @@
+import CutoutDesk,{inferCategory,sampleColor} from "./components/CutoutDesk";
+import WearReview from "./components/WearReview";
+import {saveCutouts} from "./db";
 import { Collection, Statistics, OutfitCollage, SampleLooks } from "./components/Collection";
 import { Navigation, Week } from "./components/Navigation";
 import { Trash2, ImagePlus } from "lucide-react";
@@ -238,7 +241,7 @@ function getRecentWornItemIds(timeline = [], days = 3) {
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
   const ids = new Set();
   (timeline || []).forEach((t) => {
-    const ts = Number(t?.woreAt || t?.createdAt || 0);
+    const ts = Number(t?.woreAt || 0);
     if (!Number.isFinite(ts) || ts < cutoff) return;
     getOutfitItemIds(t?.outfit).forEach((id) => ids.add(id));
   });
@@ -250,7 +253,7 @@ function scoreCandidateForSlot(item, slotDef, ctx = {}) {
   let score = 0;
 
   const weather = ctx.weather || {};
-  const feels = Number(weather.feelsLikeC);
+  const feels = Number(weather.feelsLikeC ?? NaN);
   const humidity = Number(weather.humidity);
   const occasion = String(ctx.occasion || "日常");
   const recentIds = ctx.recentIds instanceof Set ? ctx.recentIds : new Set();
@@ -824,19 +827,47 @@ export default function App() {
   function resetGhostPhoto() {
     setAddOriginal(null);
     setGhostImage(null);
+    setGeneratedMode("");
     setUseGhostImage(false);
     setGhostError("");
   }
 
-  async function generateGhostPhoto() {
+  const [generatedMode,setGeneratedMode]=useState("");
+  async function storePieces(pieces,original){
+    setLoading(true);
+    try{
+      const rows=await Promise.all(pieces.map(async piece=>normalizeItem({
+        id:uid(),name:piece.name.trim(),category:piece.category,style:piece.style,
+        location:location==="全部"?"台北":location,colors:{dominant:piece.dominant},
+        image:await compressImage(piece.image,180,.75),hasOriginalPhoto:true
+      })));
+      const next=[...rows,...closet];
+      await saveCutouts(rows.map((row,i)=>({id:row.id,image:pieces[i].image})),original);
+      if(!saveJson(K.CLOSET,next)){
+        await Promise.all(rows.map(row=>deleteFullImage(row.id)));
+        throw Error("儲存空間不足");
+      }
+      setCloset(next);
+      setCatFilter("全部");
+      setClosetQuery("");
+      setTab("closet");
+    }finally{setLoading(false);}
+  }
+
+  async function generateGhostPhoto(mode) {
     if (!addOriginal || loading) return;
     setLoading(true);
+    if(!window.confirm("將這張照片傳至 Gemini 生成圖片。請先確認你的帳戶可免費使用圖片生成，如費用不明請取消。已確認免費並同意傳送？")){
+      setLoading(false);
+      return;
+    }
     setAddStage("ghost");
     setGhostError("");
     try {
-      const result = await apiPostGemini({ task: "ghostMannequin", imageDataUrl: addOriginal });
+      const result = await apiPostGemini({ task: mode, imageDataUrl: await compressImage(addOriginal,1200,.85) });
       if (!result.imageDataUrl) throw new Error("沒有收到處理後的照片。");
       await compressImage(result.imageDataUrl, 180, 0.5);
+      setGeneratedMode(mode==="flatLay"?"平鋪重建":"幽靈模特");
       setGhostImage(result.imageDataUrl);
       setUseGhostImage(true);
     } catch (error) {
@@ -874,7 +905,7 @@ export default function App() {
       setAddImage(thumbBase64); // UI 上先預覽小圖
 
       let j = {};
-      if (getActiveGeminiKey()) {
+      if (getActiveGeminiKey() && window.confirm("傳送照片給 Gemini 辨識單品？請先確認免費額度。取消即可使用本機分類和取色。")) {
         setAddStage("analyze");
         try {
           j = await apiPostGemini({ task: "vision", imageDataUrl: aiBase64 });
@@ -889,20 +920,20 @@ export default function App() {
         id: uid(),
         image: thumbBase64, 
         name: j.name || file.name.replace(/\.[^.]+$/, "") || "未命名單品",
-        category: j.category || "上衣",
+        category: j.category || inferCategory(file.name),
         style: j.style || "極簡",
         material: j.material || "未知",
         fit: j.fit || "一般",
         thickness: j.thickness || 3,
         temp: j.temp || { min: 15, max: 25 },
-        colors: j.colors || { dominant: "#888888", secondary: "#CCCCCC" },
+        colors: j.colors || { dominant: await sampleColor(thumbBase64).catch(()=>null)||"#888888", secondary: "#CCCCCC" },
         notes: j.notes || "",
         confidence: j.confidence ?? 0.85,
         aiMeta: j._meta || null,
         location: location === "全部" ? "台北" : location
       };
 
-      setAddOriginal(aiBase64);
+      setAddOriginal(originalBase64);
       setAddDraft(newItem);
       setAddStage("confirm");
       
@@ -922,9 +953,14 @@ export default function App() {
     try {
       const enhanced = useGhostImage ? ghostImage : null;
       const image = enhanced ? await compressImage(enhanced, 180, 0.5) : addDraft.image;
-      const normalized = normalizeItem({ ...addDraft, image, hasOriginalPhoto: Boolean(enhanced) });
+      const normalized = normalizeItem({ ...addDraft, reconstruction:enhanced?generatedMode:"", image, hasOriginalPhoto: Boolean(enhanced) });
       await saveFullImage(normalized.id, enhanced || addOriginal, enhanced ? addOriginal : null);
-      setCloset((prev) => [normalized, ...prev]);
+      const next=[normalized,...closet];
+      if(!saveJson(K.CLOSET,next)){
+        await deleteFullImage(normalized.id);
+        throw Error("本機空間不足");
+      }
+      setCloset(next);
       setAddOpen(false);
       setAddStage("idle");
       setAddDraft(null);
@@ -1029,7 +1065,7 @@ export default function App() {
     try {
       const j = await apiPostGemini({
         task: "stylist",
-        closet,
+        closet:closetFiltered.map(({id,name,category,location,style,colors,temp})=>({id,name,category,location,style,colors,temp})),
         profile,
         location,
         occasion: styOccasion,
@@ -1830,7 +1866,7 @@ export default function App() {
       <Collection items={closetFiltered} empty={!closetSafe.length} location={location}
         category={catFilter} setCategory={setCatFilter} query={closetQuery} setQuery={setClosetQuery}
         selected={selectedIds} actions={{
-          spin:()=>setTab("spin"), batch:openBatchImport, add:openAdd, toggle:toggleSelect,
+          cutout:()=>setTab("cutout"),spin:()=>setTab("spin"), batch:openBatchImport, add:openAdd, toggle:toggleSelect,
           zoom:handleViewFullImage, edit:openEditItem, move:moveItem, remove:handleDeleteItem,
           resetCity:()=>setLocation("全部")
         }}>
@@ -1918,6 +1954,7 @@ export default function App() {
         if (x.id !== editDraft.id) return x;
         return {
           ...x, ...photo,
+          reconstruction:editDraft.photo?"":x.reconstruction,
           colors: {...x.colors, dominant:editDraft.color},
           name: String(editDraft.name || "").trim() || x.name || "未命名單品",
           category: editDraft.category || x.category || "上衣",
@@ -2220,10 +2257,25 @@ export default function App() {
   }
 
   function StylistPage() {
+    const conditions=getWeatherPack(styWeatherMode);
+    const suggested=[["上衣"],["下著"],["鞋子"],["外套"],["包包"]].map(categories=>{
+      const score=item=>scoreCandidateForSlot(item,{categories},{weather:conditions,occasion:styOccasion,recentIds:recentWornIds})+(item.style===styStyle?6:0);
+      return closetFiltered.filter(item=>categories.includes(item.category)&&
+        (item.category!=="外套"||conditions.feelsLikeC==null||conditions.feelsLikeC<=item.temp.max))
+        .sort((a,b)=>score(b)-score(a))[0];
+    }).filter(Boolean);
     return (
       <div style={{ padding: contentPad }}>
         <SectionTitle title="AI 造型師" />
-        {!styResult && <SampleLooks/>}
+        {!styResult && !suggested.length && <SampleLooks/>}
+        {suggested.length>0 && <section className="review">
+          <h3>本機搭配建議</h3>
+          <OutfitCollage items={suggested} onZoom={handleViewFullImage}/>
+          <p>{styOccasion} · {styStyle} · {conditions.feelsLikeC!=null?"體感 "+conditions.feelsLikeC+"°C":"尚無體感溫度"}</p>
+          <p>{suggested.map(item=>item.name).join(" ＋ ")}</p>
+          <small>依場合、風格與適穿溫度排序，優先選近三天少穿的單品。</small>
+          <button className="solid" onClick={()=>startMixFromCloset(suggested)}>用這套試穿</button>
+        </section>}
         
         <div style={{ marginTop: 10, ...styles.card }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
@@ -2490,6 +2542,7 @@ export default function App() {
           </div>
         )}
         <div style={{ marginTop: 12, display: "grid", gap: 12 }}>
+          <WearReview monthly items={closetSafe} timeline={timeline} getIds={getOutfitItemIds}/>
           <Week entries={timeline} itemsFor={itemsFor} render={t=>(
             <div key={t.id} style={styles.card}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
@@ -2687,7 +2740,7 @@ async function onPickFilesBatch(files) {
     const list = Array.from(files || []);
     if (!list.length) return;
 
-    const useAI = Boolean(getActiveGeminiKey());
+    const useAI = Boolean(getActiveGeminiKey()) && window.confirm("傳送這批照片給 Gemini 辨識？請先確認免費額度。取消即可使用本機分類和取色。");
 
     setCatFilter("全部");
     setClosetQuery("");
@@ -2753,19 +2806,19 @@ async function onPickFilesBatch(files) {
         if (batchCancelRef.current) break;
 
         const id = uid();
-        await saveFullImage(id, aiBase64);
+        await saveFullImage(id, originalBase64);
 
         created.push(normalizeItem({
           id,
           image: thumbBase64,
           name: j.name || f.name.replace(/\.[^.]+$/, "") || "未命名單品",
-          category: j.category || "上衣",
+          category: j.category || inferCategory(f.name),
           style: j.style || "極簡",
           material: j.material || "未知",
           fit: j.fit || "一般",
           thickness: Number(j.thickness || 3),
           temp: j.temp || { min: 15, max: 25 },
-          colors: j.colors || { dominant: "#888888", secondary: "#CCCCCC" },
+          colors: j.colors || { dominant: await sampleColor(thumbBase64).catch(()=>null)||"#888888", secondary: "#CCCCCC" },
           notes: j.notes || "",
           confidence: j.confidence ?? 0.85,
           aiMeta: j._meta || null,
@@ -2941,7 +2994,7 @@ return (
           <div style={{ marginTop: 12, ...styles.card }}>
             <div style={{ fontWeight: 750, marginBottom: 8 }}><ImagePlus size={32}/> 加入衣物照片</div>
             <div style={{ fontSize: 13, color: "rgba(0,0,0,0.65)", lineHeight: 1.5 }}>
-              {geminiKey ? "照片會用 Gemini 辨識，你可以確認後再入庫。" : "上傳照片後可自行填寫名稱與分類。批量匯入會先歸為上衣，之後可編輯。"}
+              {geminiKey ? "選擇照片後可同意 Gemini 辨識，或使用本機分類和取色。" : "上傳照片後可自行填寫名稱與分類。本機會依檔名建議分類，並從照片估算主色。"}
             </div>
             <div style={{ marginTop: 12 }}>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={styles.btnPrimary} disabled={loading || batchProgress?.running} onClick={() => fileRef.current?.click()}>選擇照片</button><button style={styles.btn} disabled={loading || batchProgress?.running} onClick={openBatchImport}>批量匯入（多張）</button></div>
@@ -2952,7 +3005,7 @@ return (
         {addDraft && (
           <section className="ghost-photo" aria-label="衣物照片處理">
             <RemoveBackground key={addDraft.id} disabled={loading} source={()=>addOriginal}
-              onApply={url=>{setGhostImage(url);setUseGhostImage(true);setGhostError("");}}/>
+              onApply={url=>{setGeneratedMode("");setGhostImage(url);setUseGhostImage(true);setGhostError("");}}/>
             {ghostImage ? (
               <div className="ghost-photo-options" role="group" aria-label="選擇入庫照片">
                 {[
@@ -2966,13 +3019,14 @@ return (
                   </button>
                 ))}
               </div>
-            ) : geminiKey ? (
-              <button style={styles.btn} disabled={loading} onClick={generateGhostPhoto}>
-                {addStage === "ghost" ? "正在處理圖片…" : "用 Gemini 生成幽靈模特圖"}
-              </button>
-            ) : (
-              <p>本機去背不需金鑰，也可以直接用原圖入庫。</p>
-            )}
+            ) : null}
+            {geminiKey && <div className="reconstruct">
+              <p>Gemini 合成圖會推測被遮住的部分，請檢查剪裁和花紋。</p>
+              <button style={styles.btn} disabled={loading} onClick={()=>generateGhostPhoto("ghostMannequin")}>幽靈模特</button>
+              <button style={styles.btn} disabled={loading} onClick={()=>generateGhostPhoto("flatLay")}>平鋪重建</button>
+              {addStage==="ghost"&&<p>生成中…</p>}
+            </div>}
+            {generatedMode&&<p>處理圖為 AI 合成 · {generatedMode}</p>}
             {ghostImage && <p>請確認印花、鈕扣和剪裁是否符合原衣。使用處理圖時，衣櫥也會保留原圖。</p>}
             {ghostError && <p role="alert">{ghostError}</p>}
           </section>
@@ -2987,6 +3041,7 @@ return (
                   <input style={{ ...styles.input, flex: 1 }} value={addDraft.name} onChange={(e) => setAddDraft({ ...addDraft, name: e.target.value })} aria-label="單品名稱" placeholder="單品名稱" />
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
+                  <input aria-label="風格" placeholder="風格" style={{...styles.input,width:96}} value={addDraft.style} onChange={e=>setAddDraft({...addDraft,style:e.target.value})}/>
                   <label className="color-input">主色<input type="color" value={/^#[a-f0-9]{6}$/i.test(addDraft.colors?.dominant)?addDraft.colors.dominant:"#888888"}
                     onChange={e=>setAddDraft({...addDraft,colors:{...addDraft.colors,dominant:e.target.value}})}/></label>
                   <select style={{ ...styles.input, width: 104 }} aria-label="單品分類" value={addDraft.category} onChange={(e) => setAddDraft({ ...addDraft, category: e.target.value })}>
@@ -3015,7 +3070,11 @@ return (
       </div>
 
       <div className={"screen screen-"+tab} style={{ display: addOpen ? "none" : "block" }}>
-        {tab === "stats" && <Statistics items={closetSafe} timeline={timeline} getIds={getOutfitItemIds}/>}
+        {tab === "cutout" && <CutoutDesk back={()=>setTab("closet")} save={storePieces}/>}
+        {tab === "stats" && <>
+          <Statistics items={closetSafe} timeline={timeline} getIds={getOutfitItemIds}/>
+          <WearReview items={closetSafe} timeline={timeline} getIds={getOutfitItemIds} choose={item=>startMixFromCloset([item])}/>
+        </>}
         {tab === "closet" && renderCloset()}
         {tab === "spin" && <Turntable />}
         {tab === "mix" && renderMix()}
@@ -3214,6 +3273,7 @@ function normalizeItem(item) {
       : /(內搭|內著|發熱衣)/.test(rawCat) ? "內著"
       : "上衣");
   return {
+    reconstruction:it.reconstruction||"",
     hasOriginalPhoto: it.hasOriginalPhoto === true,
     id: it.id || uid(),
     image: typeof it.image === "string" ? it.image : "",

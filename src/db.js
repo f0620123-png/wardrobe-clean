@@ -51,3 +51,17 @@ export async function deleteFullImage(id) {
     tx.onerror = () => reject(tx.error);
   });
 }
+
+export async function saveCutouts(items, original){
+  const db=await openDB();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction(STORE_NAME,"readwrite");
+    const store=tx.objectStore(STORE_NAME);
+    for(const item of items){
+      store.put(item.image,item.id);
+      store.put(original,item.id+":original");
+    }
+    tx.oncomplete=()=>resolve();
+    tx.onabort=()=>reject(tx.error);
+  });
+}

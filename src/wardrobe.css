@@ -1395,3 +1395,28 @@ fieldset.studio button {
     border-radius: 10px;
   }
 }
+
+.desk,.review {max-width:720px;margin:24px auto}
+.desk fieldset,.review {border:none;border-radius:24px;background:white;padding:20px;min-width:0;box-shadow:var(--shadow)}
+.desk p,.review p {font-size:14px;color:var(--sub);line-height:1.65}
+.desk label {display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.desk .action-row {flex-wrap:wrap}
+.desk article {display:grid;grid-template-columns:38% 1fr;gap:14px;border-top:1px solid var(--line);padding:16px 0}
+.desk article>div {display:grid;gap:6px;min-width:0}
+.desk article a {color:var(--cocoa);font-size:13px;text-align:center}
+.desk input:not([type=range]),.desk select {border:1px solid var(--line);background:white;border-radius:12px;padding:8px}
+.desk input[type=color] {padding:0;width:56px;height:36px}
+.trace {position:relative;width:fit-content;max-width:100%;margin:auto;cursor:crosshair;touch-action:manipulation}
+.trace img {display:block;max-width:100%;max-height:57vh}
+.trace svg {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.review h3 {margin-top:0}
+.review button.solid {margin-top:14px}
+.review details button {display:flex;gap:12px;align-items:center;width:100%;padding:10px;text-align:left}
+.review details span {flex:1;overflow-wrap:anywhere}
+.review details img {width:56px;height:56px;object-fit:contain}
+@media(max-width:480px){
+.collection .page-heading {gap:4px}
+.collection .page-heading h1 {font-size:26px!important}
+.collection .page-heading .pill {padding:0 10px;font-size:12px}
+.collection .page-heading p {font-size:11px}
+}

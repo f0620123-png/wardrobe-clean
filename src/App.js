@@ -575,10 +575,11 @@ export default function App() {
     return geminiKeyRef.current;
   }
 
-  async function apiPostGemini(payload) {
+  async function apiPostGemini(payload, signal) {
     const key = getActiveGeminiKey();
     if (!key) throw new Error("請先設定 Gemini API Key");
     const r = await fetch("/api/gemini", {
+      signal,
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...payload, userApiKey: key })
@@ -2741,7 +2742,7 @@ async function onPickFilesBatch(files) {
     const list = Array.from(files || []);
     if (!list.length) return;
 
-    const useAI = Boolean(getActiveGeminiKey()) && window.confirm("傳送這批照片給 Gemini 辨識？請先確認免費額度。取消即可使用本機分類和取色。");
+    let useAI = Boolean(getActiveGeminiKey()) && window.confirm("傳送這批照片給 Gemini 辨識？請先確認免費額度。取消即可使用本機分類和取色。");
 
     setCatFilter("全部");
     setClosetQuery("");
@@ -2751,6 +2752,8 @@ async function onPickFilesBatch(files) {
     setAddErr("");
     batchCancelRef.current = false;
 
+    let localCount = 0;
+    let aiUnavailable = false;
     let success = 0;
     let failed = 0;
     let firstError = "";
@@ -2792,24 +2795,34 @@ async function onPickFilesBatch(files) {
 
         if (batchCancelRef.current) break;
 
-        // 與單張入庫一致：thumb 做 UI，aiBase64 丟 Gemini，full 存 IndexedDB
         const thumbBase64 = await compressImage(originalBase64, 180, 0.5);
-        const aiBase64 = await compressImage(originalBase64, 1200, 0.85);
-
         if (batchCancelRef.current) break;
-
         setAddImage(thumbBase64);
 
-        // 與單品入庫一致的 task 名稱：vision
-        const j = useAI ? await apiPostGemini({ task: "vision", imageDataUrl: aiBase64 }) : {};
-        if (j.error && !j.name) throw new Error(j.error);
-
+        // Recognition is optional. Stop sending this batch after the first failure.
+        let j = {};
+        if (useAI) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 20000);
+          try {
+            const imageDataUrl = await compressImage(originalBase64, 1200, 0.85);
+            if (batchCancelRef.current) break;
+            const result = await apiPostGemini({ task: "vision", imageDataUrl }, controller.signal);
+            if (result?.error || typeof result?.name !== "string" || !result.name.trim()) {
+              throw new Error("辨識結果不完整");
+            }
+            j = result;
+          } catch {
+            useAI = false;
+            aiUnavailable = true;
+          } finally {
+            clearTimeout(timer);
+          }
+        }
         if (batchCancelRef.current) break;
 
         const id = uid();
-        await saveFullImage(id, originalBase64);
-
-        created.push(normalizeItem({
+        const item = normalizeItem({
           id,
           image: thumbBase64,
           name: j.name || f.name.replace(/\.[^.]+$/, "") || "未命名單品",
@@ -2828,8 +2841,16 @@ async function onPickFilesBatch(files) {
           season: j.season || "四季",
           formality: j.formality || "休閒",
           subcategory: j.subcategory || ""
-        }));
-
+        });
+        await saveFullImage(id, originalBase64);
+        const next = [...created, item, ...closet];
+        if (!saveJson(K.CLOSET, next)) {
+          await deleteFullImage(id);
+          throw new Error("本機儲存空間不足");
+        }
+        created.push(item);
+        setCloset(next);
+        if (!useAI) localCount += 1;
         success += 1;
       } catch (e) {
         console.error("batch import failed", f?.name, e);
@@ -2858,7 +2879,6 @@ async function onPickFilesBatch(files) {
     const cancelled = !!batchCancelRef.current;
 
     if (created.length) {
-      setCloset((prev) => [...created, ...prev]);
       setAddImage(created[0].image || null);
     }
 
@@ -2867,6 +2887,8 @@ async function onPickFilesBatch(files) {
       current: cancelled ? (p?.current || 0) : list.length,
       success,
       failed,
+      aiUnavailable,
+      localCount,
       running: false,
       cancelled,
       firstError: firstError || (p?.firstError ?? ""),
@@ -2875,7 +2897,7 @@ async function onPickFilesBatch(files) {
 
     if (!created.length) {
       const baseMsg = cancelled ? "批量匯入已中止，未新增任何單品。" : "批量匯入失敗";
-      setAddErr(firstError ? `${baseMsg}（首筆錯誤：${firstError}）` : `${baseMsg}，請先確認 Gemini API Key 已設定且可用。`);
+      setAddErr(firstError ? `${baseMsg}（首筆錯誤：${firstError}）` : baseMsg);
       return;
     }
 
@@ -2983,6 +3005,12 @@ return (
               <span>失敗 {batchProgress.failed}</span>
               <span>{batchProgress.running ? "處理中" : (batchProgress.cancelled ? "已中止" : "已完成")}</span>
             </div>
+            {batchProgress.localCount > 0 && (
+              <p role="status" style={{fontSize:13,lineHeight:1.6}}>
+                {batchProgress.aiUnavailable ? "AI 辨識未完成，已改用本機匯入。" : ""}
+                {batchProgress.localCount} 件已依檔名分類並取色，請確認品名與分類。
+              </p>
+            )}
             {!!batchProgress.firstError && (
               <div style={{ marginTop: 8, fontSize: 12, color: "#b42318" }}>
                 首筆失敗原因：{batchProgress.firstError}

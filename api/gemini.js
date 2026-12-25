@@ -17,50 +17,17 @@ function supportsGenerateContent(m) {
 }
 
 function pickModelCandidates(models = []) {
-  const candidates = models.filter(supportsGenerateContent);
-  if (!candidates.length) return [];
-
-  // Prefer newer, stable/usable text+vision-capable models first.
-  // NOTE: gemini-2.0-flash may be unavailable to new users.
-  const preferredKeywords = [
-    "gemini-2.5-flash",
-    "gemini-2.5-pro",
-    "gemini-2.0-flash-lite",
-    "gemini-1.5-flash",
-    "gemini-1.5-pro",
-    "flash",
-    "pro"
-  ];
-
-  const ranked = [];
-  const lower = (s) => (s || "").toLowerCase();
-  const seen = new Set();
-
-  for (const kw of preferredKeywords) {
-    for (const m of candidates) {
-      const n = lower(m.name);
-      if (n.includes(kw) && !seen.has(m.name)) {
-        ranked.push(m.name);
-        seen.add(m.name);
-      }
-    }
-  }
-
-  // Add any remaining generateContent models as fallback
-  for (const m of candidates) {
-    if (!seen.has(m.name)) {
-      ranked.push(m.name);
-      seen.add(m.name);
-    }
-  }
-
-  // Filter out obviously deprecated/legacy aliases if newer choices exist
-  const hasModern = ranked.some((n) => /gemini-2\.5|gemini-1\.5/.test(n));
-  if (hasModern) {
-    return ranked.filter((n) => !/gemini-2\.0-flash$/.test(n));
-  }
-
-  return ranked;
+  // generateContent also advertises TTS, image generators and audio models.
+  // Match whole general-purpose model IDs, never a substring like "flash".
+  const general = /^models\/gemini-(?:(?:[2-9](?:\.\d+)?|1\.5)-)?(?:flash(?:-lite)?|pro)(?:-(?:latest|\d{3}|preview(?:-\d{2}-\d{2})?))?$/;
+  const preferred = ["models/gemini-2.5-flash", "models/gemini-2.5-flash-lite",
+    "models/gemini-flash-latest", "models/gemini-flash-lite-latest"];
+  const rank = name => {
+    const index = preferred.indexOf(name);
+    return index >= 0 ? index : preferred.length + Number(name.includes("-pro"));
+  };
+  return [...new Set(models.filter(supportsGenerateContent).map(m => m.name)
+    .filter(name => general.test(name)))].sort((a, b) => rank(a) - rank(b));
 }
 
 async function callGenerateContent({ modelName, key, parts }) {
@@ -300,6 +267,7 @@ AI記憶：${styleMemory || '無'}
         const shouldRetry =
           m.includes("no longer available") ||
           m.includes("deprecated") ||
+          m.includes("image input modality is not enabled") ||
           m.includes("not found") ||
           m.includes("unsupported") ||
           m.includes("not available to new users");

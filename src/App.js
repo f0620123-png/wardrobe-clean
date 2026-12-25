@@ -1,3 +1,4 @@
+import TryOn,{SavedLook} from "./components/TryOn";
 import QuickCut from "./components/QuickCut";
 import CutoutDesk,{inferCategory,sampleColor} from "./components/CutoutDesk";
 import WearReview from "./components/WearReview";
@@ -427,6 +428,8 @@ export default function App() {
   const [closetQuery, setClosetQuery] = useState("");
   const [activePicker, setActivePicker] = useState("topId");
   const [sortMode, setSortMode] = useState("recommended");
+  const [trySubject,setTrySubject]=useState({model:"female",person:""});
+  const [tryLook,setTryLook]=useState(null);
   const [savedMix, setSavedMix] = useState(null);
 
   const [geminiKey, setGeminiKey] = useState(() => {
@@ -1138,7 +1141,7 @@ export default function App() {
       {
         id: uid(),
         createdAt: Date.now(),
-        refFavoriteId: fav.id,
+        refFavoriteId: fav.id, lookId:fav.lookId,
         title: fav.title,
         styleName: fav.styleName,
         confidence: fav.confidence,
@@ -1151,13 +1154,13 @@ export default function App() {
     ]);
   }
 
-  function wearThisOutfitNow({ title, outfit, styleName, confidence, extra, refFavoriteId = null }) {
+  function wearThisOutfitNow({ title, outfit, styleName, confidence, extra, refFavoriteId = null, lookId }) {
     if (!outfit) return;
     const entry = {
       id: uid(),
       createdAt: Date.now(),
       woreAt: Date.now(),
-      refFavoriteId,
+      refFavoriteId, lookId,
       title: title || "今日穿搭",
       styleName: styleName || "今日搭配",
       confidence: confidence ?? 0.8,
@@ -1177,7 +1180,7 @@ export default function App() {
       outfit: fav.outfit,
       styleName: fav.styleName,
       confidence: fav.confidence,
-      refFavoriteId: fav.id,
+      refFavoriteId: fav.id, lookId:fav.lookId,
       extra,
     });
     alert("已寫入今日穿搭紀錄");
@@ -1210,11 +1213,15 @@ export default function App() {
 
   function deleteFavorite(id) {
     if (!window.confirm("刪除這筆收藏？（時間軸仍保留引用，建議一併清理）")) return;
+    const photo=favorites.find(f=>f.id===id)?.lookId;
+    if(photo && !timeline.some(t=>t.lookId===photo)) deleteFullImage(photo).catch(()=>{});
     setFavorites(favorites.filter((x) => x.id !== id));
   }
 
   function deleteTimeline(id) {
     if (!window.confirm("刪除這筆時間軸紀錄？")) return;
+    const photo=timeline.find(t=>t.id===id)?.lookId;
+    if(photo && !favorites.some(f=>f.lookId===photo) && !timeline.some(t=>t.id!==id && t.lookId===photo)) deleteFullImage(photo).catch(()=>{});
     setTimeline(timeline.filter((x) => x.id !== id));
   }
 
@@ -2110,7 +2117,32 @@ export default function App() {
     const currentOutfit = Object.fromEntries(Object.entries(mixSlots).map(([key, value]) => [
       key, Array.isArray(value) ? value.filter((id) => itemIds.has(id)) : (itemIds.has(value) ? value : null),
     ]));
-    const mixSignature = JSON.stringify([mixOccasion, currentOutfit]);
+    const outfitKey = JSON.stringify(currentOutfit);
+    const look = tryLook?.key===outfitKey ? tryLook : null;
+    const mixSignature = JSON.stringify([mixOccasion, currentOutfit, look?.id]);
+    async function storeMix(today) {
+      if (loading) return;
+      setLoading(true);
+      const id=uid();
+      const lookId=look ? "look-"+id : undefined;
+      try {
+        if (look) await saveFullImage(lookId,look.image);
+        const record={id,lookId,type:"mix",createdAt:Date.now(),title:"自選｜"+mixOccasion,outfit:currentOutfit};
+        if (today) {
+          const next=[{...record,woreAt:Date.now(),satisfaction:"",extra:{wearMode:"today"}},...timeline];
+          if(!saveJson(K.TIMELINE,next))throw Error();
+          setTimeline(next);
+          setHubSub("diary");setTab("hub");window.scrollTo(0,0);
+        } else {
+          const next=[record,...favorites];
+          if(!saveJson(K.FAVORITES,next))throw Error();
+          setFavorites(next);setSavedMix(mixSignature);
+        }
+      } catch {
+        if(lookId) await deleteFullImage(lookId).catch(()=>{});
+        alert("無法儲存，請確認本機空間。");
+      } finally {setLoading(false);}
+    }
 
     return (
       <div className="mix-layout">
@@ -2138,18 +2170,16 @@ export default function App() {
 
         {selectedItems.length > 0 && (
           <div className="mix-preview">
-            <Studio items={selectedItems}/>
+            <TryOn subject={trySubject} setSubject={setTrySubject} items={selectedItems} enabled={!!geminiKey} request={apiPostGemini}
+              result={look?.image} busy={loading} setBusy={setLoading}
+              update={image=>setTryLook(image?{image,key:outfitKey,id:uid()}:null)}
+              wear={()=>storeMix(true)}/>
+            <details><summary>手動調整人偶拼貼</summary><Studio items={selectedItems}/></details>
             <button style={styles.btn} onClick={()=>setTab("spin")}>查看 360° 全身照</button>
             <details><summary>檢視搭配清單</summary>{OutfitPreviewBoard({ title: "搭配預覽", selectedItems })}</details>
             <div className="closet-actions">
-              <button style={styles.btnPrimary} disabled={savedMix === mixSignature}
-                onClick={() => {
-                  setFavorites((previous) => [{
-                    id: uid(), type: "mix", createdAt: Date.now(),
-                    title: `自選｜${mixOccasion}`, outfit: currentOutfit,
-                  }, ...previous]);
-                  setSavedMix(mixSignature);
-                }}>{savedMix === mixSignature ? "已收藏" : "收藏搭配"}</button>
+              <button style={styles.btnPrimary} disabled={loading || savedMix === mixSignature}
+                onClick={()=>storeMix(false)}>{savedMix === mixSignature ? "已收藏" : "收藏搭配"}</button>
               <button style={styles.btn} onClick={() => { setHubSub("favorites"); setTab("hub"); }}>查看收藏</button>
             </div>
           </div>
@@ -2536,7 +2566,7 @@ export default function App() {
     </div>;
     return <div className="outfits">
       {favorites.map(f=><article key={f.id}>
-        <OutfitCollage items={itemsFor(f.outfit)} onZoom={handleViewFullImage}/>
+        {f.lookId ? <SavedLook id={f.lookId} fallback={<OutfitCollage items={itemsFor(f.outfit)} onZoom={handleViewFullImage}/>}/> : <OutfitCollage items={itemsFor(f.outfit)} onZoom={handleViewFullImage}/>}
         <h3>{f.title}</h3><small>{fmtDate(f.createdAt)}</small>
         <div className="action-row">
           <button className="solid" onClick={()=>wearFavoriteNow(f,{source:"favorite"})}>今天穿這套</button>
@@ -2575,7 +2605,6 @@ export default function App() {
           </div>
         )}
         <div style={{ marginTop: 12, display: "grid", gap: 12 }}>
-          <WearReview monthly items={closetSafe} timeline={timeline} getIds={getOutfitItemIds}/>
           <Week entries={timeline} itemsFor={itemsFor} render={t=>(
             <div key={t.id} style={styles.card}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
@@ -2587,7 +2616,7 @@ export default function App() {
                 </div>
                 <button style={styles.btn} onClick={() => deleteTimeline(t.id)} aria-label="刪除"><Trash2 size={16}/></button>
               </div>
-              <OutfitCollage items={itemsFor(t.outfit)} onZoom={handleViewFullImage}/>
+              {t.lookId ? <SavedLook id={t.lookId} fallback={<OutfitCollage items={itemsFor(t.outfit)} onZoom={handleViewFullImage}/>}/> : <OutfitCollage items={itemsFor(t.outfit)} onZoom={handleViewFullImage}/>}
               <details><summary>這套穿搭的單品</summary>{renderOutfit(t.outfit)}</details>
               <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <div style={{ fontSize: 12, fontWeight: 650, color: "rgba(0,0,0,0.55)" }}>穿後感受</div>
@@ -2597,6 +2626,7 @@ export default function App() {
               </div>
             </div>
           )}/>
+          <WearReview monthly items={closetSafe} timeline={timeline} getIds={getOutfitItemIds}/>
         </div>
       </div>
     );

@@ -1,3 +1,4 @@
+import {SavedLook} from "./TryOn";
 import React, { useState } from "react";
 import {
   BookHeart,
@@ -161,7 +162,7 @@ export function Week({ entries, itemsFor, render }) {
               >
                 <small>{"一二三四五六日"[i]}</small>
                 {d.getDate()}
-                {pic && <img src={pic} alt="穿搭紀錄" />}
+                {entry?.lookId ? <SavedLook small id={entry.lookId}/> : pic && <img src={pic} alt="穿搭紀錄" />}
               </button>
             );
           })}

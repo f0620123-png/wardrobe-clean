@@ -1,3 +1,4 @@
+import {storageError} from "../db";
 import QuickCut from "./QuickCut";
 import React, { useRef, useState, useEffect } from "react";
 import { selectRegion } from "../lib/selection";
@@ -229,9 +230,9 @@ export default function CutoutDesk({ save, back, onBusy }) {
     setBusy(true);
     try {
       await save(pieces, src);
-    } catch {
+    } catch (err) {
       setBusy(false);
-      setError("儲存失敗，請檢查空間。可先逐件下載 PNG。");
+      setError(storageError(err)+" 可先逐件下載 PNG。");
     }
   }
   return (

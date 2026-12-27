@@ -2,7 +2,7 @@ import TryOn,{SavedLook} from "./components/TryOn";
 import QuickCut from "./components/QuickCut";
 import CutoutDesk,{inferCategory,sampleColor} from "./components/CutoutDesk";
 import WearReview from "./components/WearReview";
-import {saveCutouts} from "./db";
+import {readCatalog,commitCatalog,storageError} from "./db";
 import { Collection, Statistics, OutfitCollage, SampleLooks } from "./components/Collection";
 import { Navigation, Week } from "./components/Navigation";
 import { Trash2, ImagePlus } from "lucide-react";
@@ -415,6 +415,21 @@ function SectionTitle({ title, right }) {
  * ===========
  */
 export default function App() {
+  const [initial,setInitial]=useState(null);
+  const [error,setError]=useState("");
+  useEffect(()=>{
+    readCatalog(K.CLOSET)
+      .then(data=>setInitial({...data, rows:data.rows.map(normalizeItem)}))
+      .catch(err=>setError(storageError(err)));
+  },[]);
+  if (!initial) return <main style={{padding:24}}>
+    {error ? <><p role="alert">無法開啟衣櫥。{error}</p>
+      <button style={styles.btn} onClick={()=>window.location.reload()}>重新讀取</button></> : "正在讀取衣櫥…"}
+  </main>;
+  return <Wardrobe initial={initial}/>;
+}
+
+function Wardrobe({initial}) {
   const [tab, setTab] = useState(typeof window !== "undefined" && window.location.protocol === "file:" ? "spin" : "closet");
   const [learnSub, setLearnSub] = useState("idea");
   const [hubSub, setHubSub] = useState("favorites");
@@ -452,7 +467,13 @@ export default function App() {
   const contentPad = "0 0 18px";
   const isPhone = typeof window !== "undefined" ? window.innerWidth <= 768 : true;
 
-  const [closet, setCloset] = useState(() => loadJson(K.CLOSET, []).map(normalizeItem));
+  const [catalog, setCatalog] = useState(initial);
+  const closet = catalog.rows;
+  async function saveCloset(rows, photos = [], previous = catalog) {
+    const saved = await commitCatalog(previous, rows, photos, K.CLOSET);
+    setCatalog(saved);
+    return saved;
+  }
   const closetSafe = useMemo(() => (Array.isArray(closet) ? closet : []).map(normalizeItem), [closet]);
   const [favorites, setFavorites] = useState(() => loadJson(K.FAVORITES, []));
   const [notes, setNotes] = useState(() => loadJson(K.NOTES, []));
@@ -528,11 +549,11 @@ export default function App() {
     }
     if (!storageWarnedRef.current) {
       storageWarnedRef.current = true;
-      alert("儲存空間已滿！請清理部分衣物或教材，否則新資料將無法存檔。");
+      alert("部分設定或穿搭紀錄無法寫入網站儲存區。衣物另存於本機資料庫，請勿清除網站資料。");
     }
   }
 
-  useEffect(() => { persistWithQuotaGuard(K.CLOSET, closet); }, [closet]);
+
   useEffect(() => { persistWithQuotaGuard(K.FAVORITES, favorites); }, [favorites]);
   useEffect(() => { persistWithQuotaGuard(K.NOTES, notes); }, [notes]);
   useEffect(() => { persistWithQuotaGuard(K.TIMELINE, timeline); }, [timeline]);
@@ -678,11 +699,12 @@ export default function App() {
     }
   }
 
-  function moveSelectedItemsToCity(targetCity) {
+  async function moveSelectedItemsToCity(targetCity) {
     const city = normalizeCityName(targetCity);
     if (!city) return;
     if (!selectedIds.length) return alert("請先勾選要轉換的單品");
-    setCloset((prev) => prev.map((x) => selectedIds.includes(x.id) ? { ...x, location: city } : x));
+    try { await saveCloset(closet.map(x => selectedIds.includes(x.id) ? { ...x, location: city } : x)); }
+    catch(err) { alert(storageError(err)); return; }
     setCustomCities((prev) => Array.from(new Set([city, ...prev])).slice(0, 8));
   }
 
@@ -847,12 +869,7 @@ export default function App() {
         image:await compressImage(piece.image,180,.75),hasOriginalPhoto:true
       })));
       const next=[...rows,...closet];
-      await saveCutouts(rows.map((row,i)=>({id:row.id,image:pieces[i].image})),original);
-      if(!saveJson(K.CLOSET,next)){
-        await Promise.all(rows.map(row=>deleteFullImage(row.id)));
-        throw Error("儲存空間不足");
-      }
-      setCloset(next);
+      await saveCloset(next,rows.map((row,i)=>({id:row.id,image:pieces[i].image,original})));
       setCatFilter("全部");
       setClosetQuery("");
       setTab("closet");
@@ -930,9 +947,6 @@ export default function App() {
       });
       const originalBase64 = reader.result;
       
-      // 2. 產生雙版本圖片 (這步是瘦身核心！)
-      // 小圖：只存 300px，供 UI 列表顯示，超輕量存入 LocalStorage
-      // 大圖：存 1200px 供 AI 辨識細節，並存入無容量限制的 IndexedDB
       setAddStage("compress");
       const thumbBase64 = await compressImage(originalBase64, 180, 0.5);
       const aiBase64 = await compressImage(originalBase64, 1200, 0.85);
@@ -989,21 +1003,17 @@ export default function App() {
       const enhanced = useGhostImage ? ghostImage : null;
       const image = enhanced ? await compressImage(enhanced, 180, 0.5) : addDraft.image;
       const normalized = normalizeItem({ ...addDraft, reconstruction:enhanced?generatedMode:"", image, hasOriginalPhoto: Boolean(enhanced) });
-      await saveFullImage(normalized.id, enhanced || addOriginal, enhanced ? addOriginal : null);
-      const next=[normalized,...closet];
-      if(!saveJson(K.CLOSET,next)){
-        await deleteFullImage(normalized.id);
-        throw Error("本機空間不足");
-      }
-      setCloset(next);
+      await saveCloset([normalized,...closet],[{
+        id:normalized.id,image:enhanced || addOriginal,original:enhanced ? addOriginal : null
+      }]);
       setAddOpen(false);
       setAddStage("idle");
       setAddDraft(null);
       setAddImage(null);
       resetGhostPhoto();
       setAddErr("已成功入庫 1 件");
-    } catch {
-      setGhostError("無法儲存照片，請確認瀏覽器有足夠的空間後重試。");
+    } catch (err) {
+      setGhostError("單品尚未入庫。"+storageError(err));
     } finally {
       setLoading(false);
     }
@@ -1018,19 +1028,19 @@ export default function App() {
   // 刪除衣物時，同步刪除大圖
   async function handleDeleteItem(id) {
     if (!window.confirm("確定刪除此衣物？")) return;
-    setCloset(closet.filter((x) => x.id !== id));
+    try { await saveCloset(closet.filter(x=>x.id!==id)); }
+    catch(err) { alert(storageError(err)); return; }
     setSelectedIds(selectedIds.filter((x) => x !== id));
-    await deleteFullImage(id);
   }
 
-  function moveItem(id) {
-    setCloset(
+  async function moveItem(id) {
+    try { await saveCloset(
       closet.map((x) => {
         if (x.id !== id) return x;
         const next = x.location === "台北" ? "新竹" : "台北";
         return { ...x, location: next };
       })
-    );
+    ); } catch(err) { alert(storageError(err)); }
   }
 
   function toggleSelect(id) {
@@ -1976,21 +1986,17 @@ export default function App() {
     const nextMin = Number(editDraft.tempMin);
     const nextMax = Number(editDraft.tempMax);
 
-    let photo={};
-    if(editDraft.photo){
-      setLoading(true);
-      try {
+    setLoading(true);
+    try {
+      const photos=[];
+      let photo={};
+      if(editDraft.photo){
         const original=await originalPhoto();
         const enhanced=editDraft.photo!==original;
         photo={image:await compressImage(editDraft.photo,180,0.65),hasOriginalPhoto:enhanced};
-        await saveFullImage(editDraft.id,editDraft.photo,enhanced?original:null);
-      } catch {
-        alert("無法儲存照片，請檢查瀏覽器空間。");
-        return;
-      } finally {setLoading(false);}
-    }
-    setCloset((prev) =>
-      prev.map((x) => {
+        photos.push({id:editDraft.id,image:editDraft.photo,original:enhanced?original:null});
+      }
+      await saveCloset(closet.map((x) => {
         if (x.id !== editDraft.id) return x;
         return {
           ...x, ...photo,
@@ -2005,9 +2011,9 @@ export default function App() {
             max: Number.isFinite(nextMax) ? nextMax : (x.temp?.max ?? 28),
           },
         };
-      })
-    );
-
+      }),photos);
+    } catch(err) { alert(storageError(err)); return; }
+    finally { setLoading(false); }
     setEditOpen(false);
     setEditDraft(null);
   }
@@ -2813,6 +2819,7 @@ async function onPickFilesBatch(files) {
     setAddErr("");
     batchCancelRef.current = false;
 
+    let batchCatalog = catalog;
     let localCount = 0;
     let aiUnavailable = false;
     let success = 0;
@@ -2903,20 +2910,14 @@ async function onPickFilesBatch(files) {
           formality: j.formality || "休閒",
           subcategory: j.subcategory || ""
         });
-        await saveFullImage(id, originalBase64);
-        const next = [...created, item, ...closet];
-        if (!saveJson(K.CLOSET, next)) {
-          await deleteFullImage(id);
-          throw new Error("本機儲存空間不足");
-        }
+        batchCatalog = await saveCloset([...created,item,...closet],[{id,image:originalBase64}],batchCatalog);
         created.push(item);
-        setCloset(next);
         if (!useAI) localCount += 1;
         success += 1;
       } catch (e) {
         console.error("batch import failed", f?.name, e);
         failed += 1;
-        const reason = e?.message || String(e) || "未知錯誤";
+        const reason = storageError(e);
         if (!firstError) firstError = reason;
       }
 

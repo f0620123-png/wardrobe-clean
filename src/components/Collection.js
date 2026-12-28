@@ -292,6 +292,7 @@ function Detail({ item, onClose, actions, selected, openAdd }) {
 }
 
 export function Collection({
+  pickForSpin,
   items,
   empty,
   location,
@@ -314,8 +315,8 @@ export function Collection({
   useEffect(() => {
     setFilter("");
     setSub("");
-    setMulti(false);
-  }, [empty]);
+    setMulti(!!pickForSpin);
+  }, [empty,pickForSpin]);
   const source = (empty ? examples : items).map(item=>item.subcategory || item.typeCleared ? item :
     {...item,subcategory:inferType(item.name,item.category)?.subcategory});
   const visible = source.filter((item) => {
@@ -385,7 +386,7 @@ export function Collection({
           <button className="pill cut-entry" onClick={actions.cutout}>智慧摳圖</button>
           <button className="pill" onClick={actions.spin}>
             <Rotate3d size={20} />
-            360°<span className="wide">全身照</span>
+            360°<span className="wide">數位分身</span>
           </button>
           <button className="solid" aria-label="新增單品" onClick={actions.add}>
             <Plus size={22} />

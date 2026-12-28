@@ -9,6 +9,7 @@ import {readCatalog,commitCatalog,storageError} from "./db";
 import { Collection, Statistics, OutfitCollage, SampleLooks } from "./components/Collection";
 import { Navigation, Week } from "./components/Navigation";
 import { Trash2, ImagePlus } from "lucide-react";
+import {draftKey} from "./components/SpinTryOn";
 import Turntable from "./components/Turntable";
 import {Studio, RemoveBackground} from "./components/Studio";
 import "./wardrobe.css";
@@ -447,6 +448,7 @@ function Wardrobe({initial}) {
   const [closetQuery, setClosetQuery] = useState("");
   const [activePicker, setActivePicker] = useState("topId");
   const [sortMode, setSortMode] = useState("recommended");
+  const [pickForSpin,setPickForSpin]=useState(false);
   const [trySubject,setTrySubject]=useState({model:"female",person:""});
   const [tryLook,setTryLook]=useState(null);
   const [savedMix, setSavedMix] = useState(null);
@@ -1926,7 +1928,8 @@ function Wardrobe({initial}) {
   function renderCloset() {
     const selectedItems = closetSafe.filter(item => selectedIds.includes(item.id));
     return <>
-      <Collection items={closetFiltered} empty={!closetSafe.length} location={location}
+      {pickForSpin && <p className="spin-invite">{closetSafe.length?"數位分身已就緒，點選單品後按「用所選單品搭配」。":"分身已就緒，請先按 ＋ 將自己的衣物加入衣櫥。"}</p>}
+      <Collection pickForSpin={pickForSpin} items={closetFiltered} empty={!closetSafe.length} location={location}
         category={catFilter} setCategory={setCatFilter} query={closetQuery} setQuery={setClosetQuery}
         selected={selectedIds} actions={{
           cutout:()=>setTab("cutout"),spin:()=>setTab("spin"), batch:openBatchImport, add:openAdd, toggle:toggleSelect,
@@ -1956,6 +1959,7 @@ function Wardrobe({initial}) {
   }
 
   function startMixFromCloset(items) {
+    setPickForSpin(false);
     const { topId, bottomId, outerId, shoeId } = roughOutfitFromSelected(items);
     const idsFor = (category) => items.filter((item) => item.category === category).map((item) => item.id);
     setMixSlots({
@@ -2152,7 +2156,7 @@ function Wardrobe({initial}) {
       const lookId=look ? "look-"+id : undefined;
       try {
         if (look) await saveFullImage(lookId,look.image);
-        const record={id,lookId,type:"mix",createdAt:Date.now(),title:"自選｜"+mixOccasion,outfit:currentOutfit};
+        const record={id,lookId,type:"mix",createdAt:Date.now(),title:(Array.isArray(look?.image)?"360° 試穿｜":"自選｜")+mixOccasion,outfit:currentOutfit};
         if (today) {
           const next=[{...record,woreAt:Date.now(),satisfaction:"",extra:{wearMode:"today"}},...timeline];
           if(!saveJson(K.TIMELINE,next))throw Error();
@@ -2175,7 +2179,7 @@ function Wardrobe({initial}) {
           title="自選搭配"
           right={
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <button
+              <button disabled={loading}
                 style={styles.btn}
                 onClick={() => {
                   setMixSlots({
@@ -2196,21 +2200,22 @@ function Wardrobe({initial}) {
         {selectedItems.length > 0 && (
           <div className="mix-preview">
             <TryOn subject={trySubject} setSubject={setTrySubject} items={selectedItems} enabled={!!geminiKey} request={apiPostGemini}
+              openAvatar={()=>setTab("spin")} save={()=>storeMix(false)} saved={savedMix===mixSignature}
               result={look?.image} busy={loading} setBusy={setLoading}
               update={image=>setTryLook(image?{image,key:outfitKey,id:uid()}:null)}
               wear={()=>storeMix(true)}/>
             <details><summary>手動調整人偶拼貼</summary><Studio items={selectedItems}/></details>
-            <button style={styles.btn} onClick={()=>setTab("spin")}>查看 360° 全身照</button>
+            <button style={styles.btn} onClick={()=>setTab("spin")} disabled={loading}>管理 360° 數位分身</button>
             <details><summary>檢視搭配清單</summary>{OutfitPreviewBoard({ title: "搭配預覽", selectedItems })}</details>
             <div className="closet-actions">
-              <button style={styles.btnPrimary} disabled={loading || savedMix === mixSignature}
-                onClick={()=>storeMix(false)}>{savedMix === mixSignature ? "已收藏" : "收藏搭配"}</button>
-              <button style={styles.btn} onClick={() => { setHubSub("favorites"); setTab("hub"); }}>查看收藏</button>
+              {!Array.isArray(look?.image) && <button style={styles.btnPrimary} disabled={loading || savedMix === mixSignature}
+                onClick={()=>storeMix(false)}>{savedMix === mixSignature ? "已收藏" : "收藏搭配"}</button>}
+              <button style={styles.btn} disabled={loading} onClick={() => { setHubSub("favorites"); setTab("hub"); }}>查看收藏</button>
             </div>
           </div>
         )}
 
-        <div className="mix-options" style={styles.card}>
+        <div className="mix-options" inert={loading?"":undefined} style={styles.card}>
           <div style={{ fontWeight: 700, marginBottom: 10 }}>場合與天氣</div>
           <div style={{ display: "grid", gap: 10 }}>
             <select value={mixOccasion} onChange={(e) => setMixOccasion(e.target.value)} style={{ ...styles.input, width: "100%", fontSize: 16, padding: "14px 12px" }}>
@@ -2238,7 +2243,7 @@ function Wardrobe({initial}) {
           </div>
         </div>
 
-        <div className="mix-groups">
+        <div className="mix-groups" inert={loading?"":undefined}>
           <div style={styles.card}>
             <div style={{ fontWeight: 750, fontSize: 17, marginBottom: 10 }}>上半身</div>
             <div style={{ display: "grid", gridTemplateColumns: isPhone ? "1fr 1fr" : "repeat(4, minmax(0,1fr))", gap: 10 }}>
@@ -3212,7 +3217,17 @@ return (
           <WearReview items={closetSafe} timeline={timeline} getIds={getOutfitItemIds} choose={item=>startMixFromCloset([item])}/>
         </>}
         {tab === "closet" && renderCloset()}
-        {tab === "spin" && <Turntable />}
+        {tab === "spin" && <Turntable
+          hasOutfit={getMixSelectedIds().length>0}
+          onReset={()=>{
+            setPickForSpin(false);setTryLook(null);setTrySubject({model:"female",person:""});
+            deleteFullImage(draftKey).catch(()=>{});
+          }}
+          onChoose={()=>{
+            setTrySubject({model:"spin",person:""});setTryLook(null);
+            setPickForSpin(true);setSelectedIds([]);setCatFilter("全部");setClosetQuery("");setTab("closet");
+          }}
+          onReturn={()=>{setTrySubject({model:"spin",person:""});setTryLook(null);setTab("mix");}}/>}
         {tab === "mix" && renderMix()}
         {tab === "stylist" && <StylistPage />}
         {tab === "hub" && <HubPage />}

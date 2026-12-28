@@ -1,19 +1,22 @@
 import React, { useState, useEffect, useRef } from "react";
 import { loadFullImage } from "../db";
 
-async function jpeg(src, size) {
-  const img = new Image();
-  img.src = src;
-  await img.decode();
-  const ratio = Math.min(1, size / Math.max(img.width, img.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(img.width * ratio));
-  canvas.height = Math.max(1, Math.round(img.height * ratio));
-  const ctx = canvas.getContext("2d");
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.85);
+import { jpeg } from "../lib/spin";
+import { SpinViewer } from "./Turntable";
+import SpinTryOn from "./SpinTryOn";
+
+function Look({ image }) {
+  return Array.isArray(image) ? (
+    <div className="spin look-ring">
+      <SpinViewer frames={image} />
+      <small>360° AI 試穿 · {image.length} 視角</small>
+    </div>
+  ) : (
+    <figure className="look-photo">
+      <img src={image} alt="整套試穿照" />
+      <figcaption>AI 合成試穿 · 版型與細節僅供參考</figcaption>
+    </figure>
+  );
 }
 
 export function SavedLook({ id, fallback = null, small = false }) {
@@ -31,13 +34,9 @@ export function SavedLook({ id, fallback = null, small = false }) {
     };
   }, [id]);
   if (!image) return fallback;
-  if (small) return <img src={image} alt="試穿紀錄" />;
-  return (
-    <figure className="look-photo">
-      <img src={image} alt="整套試穿照" />
-      <figcaption>AI 合成試穿</figcaption>
-    </figure>
-  );
+  if (small)
+    return <img src={Array.isArray(image) ? image[0] : image} alt="試穿紀錄" />;
+  return <Look image={image} />;
 }
 
 export default function TryOn({
@@ -49,6 +48,9 @@ export default function TryOn({
   result,
   update,
   wear,
+  save,
+  saved,
+  openAvatar,
   busy,
   setBusy,
 }) {
@@ -137,16 +139,20 @@ export default function TryOn({
       </header>
       {result && (
         <>
-          <figure className="look-photo">
-            <img src={result} alt="整套試穿照" />
-            <figcaption>AI 合成試穿 · 版型與細節僅供參考</figcaption>
-          </figure>
+          <Look image={result} />
+          {Array.isArray(result) && (
+            <button className="solid" disabled={busy || saved} onClick={save}>
+              {saved ? "已收藏 360° 穿搭" : "收藏 360° 穿搭"}
+            </button>
+          )}
           <button disabled={busy} className="solid" onClick={wear}>
             記錄到今天的穿搭日曆
           </button>
-          <a href={result} download="穿搭照">
-            下載試穿照
-          </a>
+          {!Array.isArray(result) && (
+            <a href={result} download="穿搭照">
+              下載試穿照
+            </a>
+          )}
         </>
       )}
       <div className="try-items">
@@ -187,34 +193,65 @@ export default function TryOn({
           e.target.value = "";
         }}
       />
-      {person && <img className="try-person" src={person} alt="試穿人物原照" />}
-      {person && (
-        <button
-          disabled={busy}
-          className="try-spin"
-          onClick={() => change("female")}
-        >
-          移除全身照
-        </button>
-      )}
       <button
+        className="avatar-mode"
         disabled={busy}
-        className="try-spin"
-        onClick={() => choose("spin")}
+        aria-pressed={model === "spin"}
+        onClick={() => change("spin")}
       >
-        使用 360° 相簿的正面照
+        360° 數位分身試穿
       </button>
-      <button
-        className="solid"
-        disabled={!enabled || busy || items.length > 12}
-        onClick={generate}
-      >
-        {working
-          ? "正在生成全身照…"
-          : result
-            ? "重新生成試穿照"
-            : "生成整套試穿照"}
-      </button>
+      {model === "spin" ? (
+        <SpinTryOn
+          key={JSON.stringify(items.map((i) => i.id))}
+          items={items}
+          busy={busy}
+          setBusy={setBusy}
+          enabled={enabled}
+          request={request}
+          openAvatar={openAvatar}
+          result={result}
+          finish={(frames) => {
+            update(frames);
+            requestAnimationFrame(() =>
+              card.current?.scrollIntoView({ block: "start" }),
+            );
+          }}
+        />
+      ) : (
+        <>
+          {person && (
+            <img className="try-person" src={person} alt="試穿人物原照" />
+          )}
+          {person && (
+            <button
+              disabled={busy}
+              className="try-spin"
+              onClick={() => change("female")}
+            >
+              移除全身照
+            </button>
+          )}
+          <button
+            disabled={busy}
+            className="try-spin"
+            onClick={() => choose("spin")}
+          >
+            使用 360° 相簿的正面照
+          </button>
+          <button
+            className="solid"
+            disabled={!enabled || busy || items.length > 12}
+            onClick={generate}
+          >
+            {working
+              ? "正在生成全身照…"
+              : result
+                ? "重新生成試穿照"
+                : "生成整套試穿照"}
+          </button>
+        </>
+      )}
       <small>
         {!enabled
           ? "請到「設定」填入支援圖片生成的 Gemini API 金鑰。"

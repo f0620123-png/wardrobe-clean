@@ -1,3 +1,4 @@
+import {temperature,isCold,isHot,lightLayers,layers,itemLabel,thermalFit,missingLayers,validOutfit} from "./lib/warmth";
 import TryOn,{SavedLook} from "./components/TryOn";
 import QuickCut from "./components/QuickCut";
 import CutoutDesk,{inferCategory,sampleColor} from "./components/CutoutDesk";
@@ -255,7 +256,8 @@ function scoreCandidateForSlot(item, slotDef, ctx = {}) {
   let score = 0;
 
   const weather = ctx.weather || {};
-  const feels = Number(weather.feelsLikeC ?? NaN);
+  const feels = temperature(weather);
+  if (thermalFit(item,weather)!=="ok") score -= 100;
   const humidity = Number(weather.humidity);
   const occasion = String(ctx.occasion || "日常");
   const recentIds = ctx.recentIds instanceof Set ? ctx.recentIds : new Set();
@@ -282,7 +284,7 @@ function scoreCandidateForSlot(item, slotDef, ctx = {}) {
 
   // 濕度高：厚度越低越加分，靴類略扣
   const thickness = Number(item.thickness);
-  if (Number.isFinite(humidity) && humidity >= 80) {
+  if (Number.isFinite(humidity) && humidity >= 80 && feels >= 23) {
     if (Number.isFinite(thickness) && thickness <= 2) score += 3;
     if (item.category === "鞋子" && /靴/i.test(String(item.subcategory || item.name || ""))) score -= 3;
   }
@@ -497,10 +499,10 @@ function Wardrobe({initial}) {
 
   const [styOccasion, setStyOccasion] = useState("日常");
   const [styStyle, setStyStyle] = useState("極簡");
-  const [styTempC, setStyTempC] = useState("");
+
   const [mixWeatherMode, setMixWeatherMode] = useState("now");
   const [styWeatherMode, setStyWeatherMode] = useState("now");
-  const [styResult, setStyResult] = useState(null);
+  const [styResponse, setStyResponse] = useState(null);
   const [gapAdvice, setGapAdvice] = useState(null);
   const [gapLoading, setGapLoading] = useState(false);
   const [customCities, setCustomCities] = useState(() => loadJson(K.CUSTOM_CITIES, []));
@@ -669,7 +671,7 @@ function Wardrobe({initial}) {
       code: idx >= 0 ? (wc[idx] ?? null) : null
     };
     setWeather({ city, modeSource, now: nowData, next: nextData, error: "" });
-    if (nowData.feelsLikeC != null) { setMixTempC(String(nowData.feelsLikeC)); setStyTempC(String(nowData.feelsLikeC)); }
+    if (nowData.feelsLikeC != null) { setMixTempC(String(nowData.feelsLikeC)); }
   }
 
   async function fetchWeatherByCity(inputCity) {
@@ -1105,21 +1107,30 @@ function Wardrobe({initial}) {
     }
   }
 
+  const styWeather=getWeatherPack(styWeatherMode);
+  const styKey=JSON.stringify([styWeatherMode,styWeather,location,styOccasion,styStyle,catalog.revision]);
+  const styPool=closetFiltered.filter(item=>thermalFit(item,styWeather)==="ok");
+  const styResult=styResponse?.key===styKey ? styResponse.result : null;
   async function runStylist() {
+    if(missingLayers(styPool,styWeather).length) return;
+    setStyResponse(null);
     setLoading(true);
     try {
       const j = await apiPostGemini({
         task: "stylist",
-        closet:closetFiltered.map(({id,name,category,location,style,colors,temp})=>({id,name,category,location,style,colors,temp})),
+        closet:styPool.map(({id,name,category,location,style,colors,temp,material,thickness,warmth})=>({id,name,category,location,style,colors,temp,material,thickness,warmth})),
         profile,
         location,
         occasion: styOccasion,
         style: styStyle,
         styleMemory,
         weather: getWeatherBrief(styWeatherMode),
-        tempC: getWeatherBrief(styWeatherMode).feelsLikeC
+        tempC: temperature(styWeather)
       });
-      setStyResult(j);
+      if (!j?.outfit || !validOutfit(j.outfit,styPool,styWeather)) {
+        throw Error("這次回覆沒有完整符合穿搭條件，請參考上方本機建議。");
+      }
+      setStyResponse({key:styKey,result:j});
     } catch (e) {
       alert(e.message || "失敗");
     } finally {
@@ -1141,7 +1152,7 @@ function Wardrobe({initial}) {
       styleName: styResult.styleName || styStyle,
       meta: styResult._meta || null
     };
-    addFavoriteAndTimeline(fav, { occasion: styOccasion, tempC: styTempC, style: styStyle });
+    addFavoriteAndTimeline(fav, { occasion: styOccasion, tempC: temperature(styWeather), style: styStyle });
     alert("已收藏並寫入時間軸");
   }
 
@@ -1811,18 +1822,18 @@ function Wardrobe({initial}) {
     const todayWeather = getWeatherPack("now");
     const todayMeta = weatherCodeMeta(todayWeather?.code, todayWeather?.feelsLikeC);
     const todayDirection = (() => {
-      const feels = Number(todayWeather?.feelsLikeC);
+      const feels = temperature(todayWeather);
       if (!Number.isFinite(feels)) return "先以乾淨比例與舒服層次為主，外出前再依體感調整。";
-      if (feels <= 16) return "今天偏冷，建議外套優先，內層保持合身、外層留出層次。";
+      if (feels <= 16) return "今天偏冷，請穿保暖長袖、厚長褲和保暖外套。";
       if (feels <= 22) return "今天適合薄外套或輕層次搭配，整體以俐落、乾淨為主。";
-      if (feels <= 28) return "今天可走輕薄上衣＋透氣下著，避免過度厚重。";
-      return "今天偏熱，建議減少厚重單品，維持清爽透氣與配色輕盈。";
+      if (feels >= 26) return "穿短袖和輕薄下著，進冷氣房可帶薄外套。";
+      return "今天可選透氣上衣與輕便下著，早晚溫差大時可帶薄外套。";
     })();
     const latestDiary = (timeline || [])[0] || null;
     const gapItems = normalizeGapItems(gapAdvice);
     const suggestedFavorite = (() => {
       const satBonus = { "滿意": 10, "普通": 3, "不滿意": -8 };
-      const ranked = (favorites || []).filter((f) => f?.outfit).map((f) => {
+      const ranked = (favorites || []).filter(f => f?.outfit && validOutfit(f.outfit,closetFiltered,todayWeather)).map((f) => {
         const ids = getOutfitItemIds(f.outfit);
         const recentPenalty = ids.reduce((acc, id) => acc + (recentWornIds.has(id) ? 1 : 0), 0);
         const linkedDiary = (timeline || []).find((t) => t.refFavoriteId === f.id);
@@ -1962,6 +1973,7 @@ function Wardrobe({initial}) {
   function openEditItem(item) {
     if (!item) return;
     setEditDraft({
+      warmth:item.warmth || "",
       reconstruction: item.reconstruction || "",
       color: item.colors?.dominant,
       id: item.id,
@@ -2000,6 +2012,8 @@ function Wardrobe({initial}) {
         if (x.id !== editDraft.id) return x;
         return {
           ...x, ...photo,
+          warmth:editDraft.warmth,
+          customRange:x.customRange || nextMin!==x.temp.min || nextMax!==x.temp.max,
           reconstruction:editDraft.reconstruction,
           colors: {...x.colors, dominant:editDraft.color},
           name: String(editDraft.name || "").trim() || x.name || "未命名單品",
@@ -2326,26 +2340,55 @@ function Wardrobe({initial}) {
   }
 
   function StylistPage() {
-    const conditions=getWeatherPack(styWeatherMode);
-    const suggested=[["上衣"],["下著"],["鞋子"],["外套"],["包包"]].map(categories=>{
-      const score=item=>scoreCandidateForSlot(item,{categories},{weather:conditions,occasion:styOccasion,recentIds:recentWornIds})+(item.style===styStyle?6:0);
-      return closetFiltered.filter(item=>categories.includes(item.category)&&
-        (item.category!=="外套"||conditions.feelsLikeC==null||conditions.feelsLikeC<=item.temp.max))
-        .sort((a,b)=>score(b)-score(a))[0];
+    const conditions=styWeather;
+    const cold=isCold(conditions);
+    const hot=isHot(conditions);
+    const missing=missingLayers(styPool,conditions);
+    const unknown=closetFiltered.filter(item=>thermalFit(item,conditions)==="unknown");
+    const suggested=["上衣","下著","鞋子","外套","包包"].map(category=>{
+      const score=item=>scoreCandidateForSlot(item,{categories:[category]},{weather:conditions,occasion:styOccasion,recentIds:recentWornIds})+(item.style===styStyle?6:0);
+      return styPool.filter(item=>item.category===category).sort((a,b)=>score(b)-score(a))[0];
     }).filter(Boolean);
+    async function mark(item,warmth) {
+      setLoading(true);
+      try {await saveCloset(closet.map(row=>row.id===item.id ? {...row,warmth} : row));}
+      catch(err){alert(storageError(err));}
+      finally{setLoading(false);}
+    }
     return (
       <div style={{ padding: contentPad }}>
         <SectionTitle title="AI 造型師" />
-        {!styResult && !suggested.length && <SampleLooks/>}
-        {suggested.length>0 && <section className="review">
+        {!cold && !hot && !styResult && !suggested.length && <SampleLooks/>}
+        {(cold || hot || suggested.length>0) && <section className="review weather-look">
           <h3>本機搭配建議</h3>
-          <OutfitCollage items={suggested} onZoom={handleViewFullImage}/>
-          <p>{styOccasion} · {styStyle} · {conditions.feelsLikeC!=null?"體感 "+conditions.feelsLikeC+"°C":"尚無體感溫度"}</p>
-          <p>{suggested.map(item=>item.name).join(" ＋ ")}</p>
-          <small>依場合、風格與適穿溫度排序，優先選近三天少穿的單品。</small>
-          <button className="solid" onClick={()=>startMixFromCloset(suggested)}>用這套試穿</button>
+          <p>{styOccasion} · {styStyle} · {conditions.feelsLikeC!=null?"體感 "+conditions.feelsLikeC+"°C":conditions.tempC!=null?"氣溫 "+conditions.tempC+"°C":"尚無氣溫資料"}</p>
+          {cold && <div className="cold-note">
+            <strong>保暖長袖 ＋ 厚長褲 ＋ 保暖外套</strong>
+            <p>出門可加一件發熱內搭，搭配厚襪和包鞋。</p>
+            {missing.length>0 && <b>還缺可確認的{missing.join("、")}，暫不推薦整套。</b>}
+          </div>}
+          {hot && <div className="cold-note">
+            <strong>短袖上衣 ＋ 輕薄下著</strong>
+            <p>{suggested.some(item=>item.category==="外套")?"薄外套可帶著，進冷氣房再穿。":"沒有確認過的薄外套，這次省略外套。"}</p>
+            {missing.length>0 && <b>還缺可確認的{missing.join("、")}，暫不推薦整套。</b>}
+          </div>}
+          {!missing.length && <>
+            <OutfitCollage items={suggested} onZoom={handleViewFullImage}/>
+            <p>{suggested.map(itemLabel).join(" ＋ ")}</p>
+            <button className="solid" onClick={()=>startMixFromCloset(suggested)}>用這套試穿</button>
+          </>}
+          {unknown.length>0 && <details open={!!missing.length}>
+            <summary>確認衣物厚薄（{unknown.length} 件）</summary>
+            <small>只需標記一次。可在「編輯與去背」更改。</small>
+            <div className="warm-list">{unknown.map(item=><div key={item.id}>
+              <img src={item.image} alt={itemLabel(item)}/>
+              <div><strong>{itemLabel(item)}</strong>
+              <div><button disabled={loading} onClick={()=>mark(item,"warm")}>{layers[item.category]}</button>
+              <button disabled={loading} onClick={()=>mark(item,"light")}>{lightLayers[item.category]}</button></div></div>
+            </div>)}</div>
+          </details>}
         </section>}
-        
+
         <div style={{ marginTop: 10, ...styles.card }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
             <div style={{ fontWeight: 750 }}>場景與偏好</div>
@@ -2377,8 +2420,8 @@ function Wardrobe({initial}) {
               </div>
               {tempDropAlert ? <div style={{ marginTop: 6, fontSize: 12, color: "#b54708" }}>{tempDropAlert}</div> : null}
             </div>
-            <button style={{ ...styles.btnPrimary, width: "100%", fontSize: 16, padding: "14px 16px" }} onClick={runStylist} disabled={loading}>
-              {loading ? "AI 搭配中…" : "幫我搭配"}
+            <button style={{ ...styles.btnPrimary, width: "100%", fontSize: 16, padding: "14px 16px" }} onClick={runStylist} disabled={loading || !!missing.length}>
+              {missing.length ? "適合的單品不足" : loading ? "AI 搭配中…" : "幫我搭配"}
             </button>
           </div>
 </div>
@@ -3251,7 +3294,7 @@ return (
                   <select
                     style={{ ...styles.input, width: "100%" }}
                     value={editDraft.category}
-                    onChange={(e) => setEditDraft({ ...editDraft, category: e.target.value })}
+                    onChange={(e) => setEditDraft({ ...editDraft, warmth:"", category: e.target.value })}
                   >
                     {["上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品"].map((x) => (
                       <option key={x} value={x}>{x}</option>
@@ -3283,6 +3326,14 @@ return (
                 />
               </div>
 
+              {layers[editDraft.category] && <label>冷熱天穿搭
+                <select style={{...styles.input,width:"100%"}} value={editDraft.warmth}
+                  onChange={e=>setEditDraft({...editDraft,warmth:e.target.value})}>
+                  <option value="">依名稱、厚度與適溫判斷</option>
+                  <option value="warm">{layers[editDraft.category]}</option>
+                  <option value="light">{lightLayers[editDraft.category]}</option>
+                </select>
+              </label>}
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>適溫最低</div>
@@ -3371,6 +3422,8 @@ function normalizeItem(item) {
       : /(內搭|內著|發熱衣)/.test(rawCat) ? "內著"
       : "上衣");
   return {
+    warmth:it.warmth || "",
+    customRange:it.customRange===true,
     reconstruction:it.reconstruction||"",
     hasOriginalPhoto: it.hasOriginalPhoto === true,
     id: it.id || uid(),

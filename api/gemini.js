@@ -196,7 +196,7 @@ export default async function handler(req, res) {
       const mimeType = imageDataUrl.match(/data:(image\/[a-zA-Z0-9+.-]+);base64,/)?.[1] || "image/jpeg";
       const prompt = `你是一個專業的衣物辨識專家。請分析這張圖片，並嚴格以 JSON 格式回傳以下資訊：
 {
-  "name": "單品名稱",
+  "name": "簡短品名。看得出來時明確寫出短袖、長袖、無袖、長褲、短褲或裙，以及薄款、厚款、刷毛等特徵。不確定時不要猜測。",
   "category": "自動判斷類別 (請只從中選一：上衣、下著、鞋子、外套、包包、配件、內著、帽子、飾品)",
   "style": "風格 (如：極簡、街頭、休閒、正式)",
   "material": "材質猜測",
@@ -211,7 +211,7 @@ export default async function handler(req, res) {
       if (!selectedItems) return res.status(400).json({ error: "缺少勾選的衣物" });
       const prompt = `你是一位專業的穿搭顧問。使用者選了以下衣服想進行「${occasion}」場合的穿搭。
 使用者資料：${profilePromptBlock(profile)}。請注意不同性別/視角的版型重點與審美差異（例如肩線、腰臀比例、整體比例感），但避免刻板印象。
-目前溫度：${tempC ? tempC + "度" : "未知"}。
+目前溫度：${tempC != null ? tempC + "度" : "未知"}。
 AI記憶(偏好)：${styleMemory || "無"}
 已選衣物：${JSON.stringify((selectedItems || []).map(i => ({ name: i.name, category: i.category, style: i.style })))}
 
@@ -228,10 +228,11 @@ AI記憶(偏好)：${styleMemory || "無"}
     } else if (taskName === "stylist") {
       if (!closet) return res.status(400).json({ error: "缺少衣櫥清單" });
       const prompt = `你是一位專業的穿搭顧問。請從使用者的衣櫥中，挑選出最適合的穿搭。
-場合：${occasion}，風格偏好：${style}，目前溫度：${tempC ? tempC + "度" : "未知"}，地點：${location}。
+${Number.isFinite(tempC) && tempC<=16 ? "低溫時必須選擇保暖長袖上衣、厚長褲和保暖外套，三件不可缺少。不可用短袖、薄褲或短褲，也不可只靠大衣保暖。warmth 為 warm 代表使用者已確認保暖。保暖優先於風格和避免重複。" : tempC>=26 ? "熱天必須選短袖上衣和輕薄下著。外套只選薄外套，給冷氣房備用，沒有就留空。禁止厚外套、大衣和保暖衣物。warmth 為 light 表示已確認適合熱天。" : ""}
+場合：${occasion}，風格偏好：${style}，目前溫度：${tempC != null ? tempC + "度" : "未知"}，地點：${location}。
 使用者資料：${profilePromptBlock(profile)}。請注意不同性別/視角的版型重點與審美差異（例如肩線、腰臀比例、整體比例感），但避免刻板印象。
 AI記憶(偏好)：${styleMemory || "無"}
-衣櫥清單：${JSON.stringify((closet || []).map(i => ({ id: i.id, name: i.name, category: i.category, location: i.location, style:i.style, colors:i.colors, temp:i.temp })))}
+衣櫥清單：${JSON.stringify((closet || []).map(i => ({ id: i.id, name: i.name, category: i.category, location: i.location, style:i.style, colors:i.colors, temp:i.temp, thickness:i.thickness, material:i.material, warmth:i.warmth })))}
 
 請嚴格以 JSON 格式回傳：
 {

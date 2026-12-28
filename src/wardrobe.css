@@ -1449,3 +1449,12 @@ fieldset.studio button {
 .try-on [role=alert]{color:#99362b}
 .look-photo{margin:0;text-align:center}
 .look-photo img{display:block;width:100%;max-height:62vh;object-fit:contain;border-radius:16px}
+.cold-note{background:#f7f1eb;padding:14px;border-radius:16px;line-height:1.65;font-size:14px}
+.cold-note p{margin:5px 0}
+.cold-note b{color:#89462d}
+.weather-look details{margin-top:16px;font-size:14px}
+.weather-look summary{padding:8px 0;cursor:pointer}
+.warm-list{max-height:340px;overflow:auto}
+.warm-list>div{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #eee8e4;overflow-wrap:anywhere}
+.warm-list img{width:64px;height:80px;object-fit:contain}
+.warm-list button{background:#f7f1eb;border:0;color:#643f30;padding:10px;border-radius:18px;margin:6px 4px 0 0;font-size:13px}

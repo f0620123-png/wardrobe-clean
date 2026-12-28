@@ -1,3 +1,5 @@
+import ItemFields from "./components/ItemFields";
+import {inferType,taxonomy} from "./lib/types";
 import {temperature,isCold,isHot,lightLayers,layers,itemLabel,thermalFit,missingLayers,validOutfit} from "./lib/warmth";
 import TryOn,{SavedLook} from "./components/TryOn";
 import QuickCut from "./components/QuickCut";
@@ -215,7 +217,7 @@ function buildStyleMemory({ favorites, notes, closet }) {
 function roughOutfitFromSelected(items) {
   const outfit = { topId: null, bottomId: null, outerId: null, shoeId: null, accessoryIds: [] };
   items.forEach((x) => {
-    if (x.category === "上衣" && !outfit.topId) outfit.topId = x.id;
+    if (["上衣","洋裝"].includes(x.category) && !outfit.topId) outfit.topId = x.id;
     else if (x.category === "下著" && !outfit.bottomId) outfit.bottomId = x.id;
     else if (x.category === "外套" && !outfit.outerId) outfit.outerId = x.id;
     else if (x.category === "鞋子" && !outfit.shoeId) outfit.shoeId = x.id;
@@ -866,7 +868,7 @@ function Wardrobe({initial}) {
     setLoading(true);
     try{
       const rows=await Promise.all(pieces.map(async piece=>normalizeItem({
-        id:uid(),name:piece.name.trim(),category:piece.category,style:piece.style,
+        ...taxonomy(piece),id:uid(),name:piece.name.trim(),category:piece.category,style:piece.style,
         location:location==="全部"?"台北":location,colors:{dominant:piece.dominant},
         image:await compressImage(piece.image,180,.75),hasOriginalPhoto:true
       })));
@@ -985,7 +987,8 @@ function Wardrobe({initial}) {
       };
 
       setAddOriginal(originalBase64);
-      setAddDraft(newItem);
+      setAddDraft({...newItem,season:j.season||"四季",sleeve:j.sleeve||"",
+        subcategory:inferType(newItem.name,newItem.category)?.subcategory||""});
       setAddStage("confirm");
       
     } catch (e) {
@@ -1118,7 +1121,7 @@ function Wardrobe({initial}) {
     try {
       const j = await apiPostGemini({
         task: "stylist",
-        closet:styPool.map(({id,name,category,location,style,colors,temp,material,thickness,warmth})=>({id,name,category,location,style,colors,temp,material,thickness,warmth})),
+        closet:styPool.map(({id,name,category,location,style,colors,temp,material,thickness,warmth,subcategory,season,fit,sleeve})=>({id,name,category,location,style,colors,temp,material,thickness,warmth,subcategory,season,fit,sleeve})),
         profile,
         location,
         occasion: styOccasion,
@@ -1386,7 +1389,7 @@ function Wardrobe({initial}) {
     return {
       hat: pickFirstByCategories(list, ["帽子"]),
       outer: pickFirstByCategories(list, ["外套"]),
-      top: pickFirstByCategories(list, ["上衣"]),
+      top: pickFirstByCategories(list, ["上衣","洋裝"]),
       inner: pickFirstByCategories(list, ["內著", "內搭"]),
       bottom: pickFirstByCategories(list, ["下著"]),
       shoe: pickFirstByCategories(list, ["鞋子"]),
@@ -1973,6 +1976,7 @@ function Wardrobe({initial}) {
   function openEditItem(item) {
     if (!item) return;
     setEditDraft({
+      ...taxonomy(item),
       warmth:item.warmth || "",
       reconstruction: item.reconstruction || "",
       color: item.colors?.dominant,
@@ -2012,6 +2016,7 @@ function Wardrobe({initial}) {
         if (x.id !== editDraft.id) return x;
         return {
           ...x, ...photo,
+          ...taxonomy(editDraft),
           warmth:editDraft.warmth,
           customRange:x.customRange || nextMin!==x.temp.min || nextMax!==x.temp.max,
           reconstruction:editDraft.reconstruction,
@@ -2043,7 +2048,7 @@ function Wardrobe({initial}) {
   function renderMix() {
     const slotDefs = {
       upper: [
-        { key: "topId", label: "上衣", categories: ["上衣"], multi: false },
+        { key: "topId", label: "上衣／洋裝", categories: ["上衣","洋裝"], multi: false },
         { key: "innerId", label: "內著", categories: ["內著", "內搭"], multi: false },
         { key: "outerId", label: "外套", categories: ["外套"], multi: false },
         { key: "hatId", label: "帽子", categories: ["帽子"], multi: false },
@@ -2345,10 +2350,10 @@ function Wardrobe({initial}) {
     const hot=isHot(conditions);
     const missing=missingLayers(styPool,conditions);
     const unknown=closetFiltered.filter(item=>thermalFit(item,conditions)==="unknown");
-    const suggested=["上衣","下著","鞋子","外套","包包"].map(category=>{
+    const suggested=[!cold&&!hot&&!styPool.some(x=>x.category==="上衣")?"洋裝":"上衣","下著","鞋子","外套","包包"].map(category=>{
       const score=item=>scoreCandidateForSlot(item,{categories:[category]},{weather:conditions,occasion:styOccasion,recentIds:recentWornIds})+(item.style===styStyle?6:0);
       return styPool.filter(item=>item.category===category).sort((a,b)=>score(b)-score(a))[0];
-    }).filter(Boolean);
+    }).filter(Boolean).filter((x,_,all)=>x.category!=="下著"||!all.some(it=>it?.category==="洋裝"));
     async function mark(item,warmth) {
       setLoading(true);
       try {await saveCloset(closet.map(row=>row.id===item.id ? {...row,warmth} : row));}
@@ -2951,7 +2956,8 @@ async function onPickFilesBatch(files) {
           createdAt: Date.now() + i,
           season: j.season || "四季",
           formality: j.formality || "休閒",
-          subcategory: j.subcategory || ""
+          sleeve:j.sleeve||"",
+          subcategory:inferType(j.name||f.name,j.category||inferCategory(f.name))?.subcategory||""
         });
         batchCatalog = await saveCloset([...created,item,...closet],[{id,image:originalBase64}],batchCatalog);
         created.push(item);
@@ -3176,20 +3182,15 @@ return (
                   <input style={{ ...styles.input, flex: 1 }} value={addDraft.name} onChange={(e) => setAddDraft({ ...addDraft, name: e.target.value })} aria-label="單品名稱" placeholder="單品名稱" />
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
-                  <input aria-label="風格" placeholder="風格" style={{...styles.input,width:96}} value={addDraft.style} onChange={e=>setAddDraft({...addDraft,style:e.target.value})}/>
                   <label className="color-input">主色<input type="color" value={/^#[a-f0-9]{6}$/i.test(addDraft.colors?.dominant)?addDraft.colors.dominant:"#888888"}
                     onChange={e=>setAddDraft({...addDraft,colors:{...addDraft.colors,dominant:e.target.value}})}/></label>
-                  <select style={{ ...styles.input, width: 104 }} aria-label="單品分類" value={addDraft.category} onChange={(e) => setAddDraft({ ...addDraft, category: e.target.value })}>
-                    {["上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品"].map((x) => (
-                      <option key={x} value={x}>{x}</option>
-                    ))}
-                  </select>
                   <select style={{ ...styles.input, flex: 1 }} aria-label="存放地點" value={addDraft.location} onChange={(e) => setAddDraft({ ...addDraft, location: e.target.value })}>
                     {["台北", "新竹", ...customCities.filter((c) => !["台北","新竹"].includes(c))].map((x) => (
                       <option key={x} value={x}>{x}</option>
                     ))}
                   </select>
                 </div>
+                <ItemFields value={addDraft} change={patch=>setAddDraft(d=>({...d,...patch}))}/>
                 <div style={{ marginTop: 8 }}>
                   <button style={{ ...styles.btnPrimary, width: "100%" }} onClick={confirmAdd} disabled={loading}>✓ 確認入庫</button>
                 </div>
@@ -3288,20 +3289,8 @@ return (
                 />
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                <div>
-                  <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>種類</div>
-                  <select
-                    style={{ ...styles.input, width: "100%" }}
-                    value={editDraft.category}
-                    onChange={(e) => setEditDraft({ ...editDraft, warmth:"", category: e.target.value })}
-                  >
-                    {["上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品"].map((x) => (
-                      <option key={x} value={x}>{x}</option>
-                    ))}
-                  </select>
-                </div>
-
+              <ItemFields value={editDraft} change={patch=>setEditDraft(d=>({...d,...patch}))}/>
+              <div>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>地點</div>
                   <select
@@ -3314,16 +3303,6 @@ return (
                     ))}
                   </select>
                 </div>
-              </div>
-
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>風格</div>
-                <input
-                  style={{ ...styles.input, width: "100%" }}
-                  value={editDraft.style}
-                  onChange={(e) => setEditDraft({ ...editDraft, style: e.target.value })}
-                  placeholder="例如：休閒 / 通勤 / 運動休閒"
-                />
               </div>
 
               {layers[editDraft.category] && <label>冷熱天穿搭
@@ -3409,8 +3388,8 @@ return (
 function normalizeItem(item) {
   const it = item || {};
   const colors = (it.colors && typeof it.colors === "object") ? it.colors : {};
-  const allowedCats = ["上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品", "內搭"];
-  const rawCat = String(it.category || "上衣").trim();
+  const allowedCats = ["洋裝","上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品", "內搭"];
+  const rawCat = it.category==="下身單品"?"下著":String(it.category || "上衣").trim();
   const normalizedCategory = allowedCats.includes(rawCat)
     ? rawCat
     : (/(褲|裙)/.test(rawCat) ? "下著"
@@ -3422,6 +3401,7 @@ function normalizeItem(item) {
       : /(內搭|內著|發熱衣)/.test(rawCat) ? "內著"
       : "上衣");
   return {
+    sleeve:String(it.sleeve||""),
     warmth:it.warmth || "",
     customRange:it.customRange===true,
     reconstruction:it.reconstruction||"",
@@ -3446,8 +3426,9 @@ function normalizeItem(item) {
     confidence: typeof it.confidence === 'number' ? it.confidence : 0.85,
     aiMeta: it.aiMeta || it._meta || null,
     location: normalizeCityName(it.location || "台北") || "台北",
-    season: it.season || "四季",
+    season: Array.isArray(it.season)?it.season.join("、"):String(it.season||"四季"),
     formality: it.formality || "休閒",
+    typeCleared:!!it.typeCleared,
     subcategory: String(it.subcategory || ""),
     createdAt: Number.isFinite(Number(it.createdAt)) ? Number(it.createdAt) : Date.now(),
   };

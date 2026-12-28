@@ -71,7 +71,7 @@ function tryOn(body, key, res) {
   if (model === "photo" && !addPhoto("Person reference only. Replace their clothes.", person)) {
     return res.status(400).json({error:"請提供全身照。"});
   }
-  const categories = ["上衣","下著","外套","鞋子","帽子","包包","飾品","配件","內著","內搭"];
+  const categories = ["洋裝","上衣","下著","外套","鞋子","帽子","包包","飾品","配件","內著","內搭"];
   for (const item of garments) {
     const category = categories.includes(item?.category) ? item.category : "單品";
     if (!addPhoto("Wardrobe reference: " + category, item?.image)) {
@@ -197,9 +197,12 @@ export default async function handler(req, res) {
       const prompt = `你是一個專業的衣物辨識專家。請分析這張圖片，並嚴格以 JSON 格式回傳以下資訊：
 {
   "name": "簡短品名。看得出來時明確寫出短袖、長袖、無袖、長褲、短褲或裙，以及薄款、厚款、刷毛等特徵。不確定時不要猜測。",
-  "category": "自動判斷類別 (請只從中選一：上衣、下著、鞋子、外套、包包、配件、內著、帽子、飾品)",
+  "category": "自動判斷類別 (請只從中選一：上衣、下著、洋裝、鞋子、外套、包包、配件、內著、帽子、飾品)",
   "style": "風格 (如：極簡、街頭、休閒、正式)",
   "material": "材質猜測",
+  "season": "適穿季節，春季、夏季、秋季、冬季可複選並以頓號隔開，或四季",
+  "fit": "一般、合身、寬鬆、修身、緊身或寬大",
+  "sleeve": "長袖、短袖、五分袖、七分袖或無袖，不適用時留空",
   "colors": { "dominant": "#主色系HEX碼", "secondary": "#輔助色HEX碼" },
   "thickness": 1到5的數字(1最薄5最厚),
   "temp": { "min": 適合最低溫, "max": 適合最高溫 },
@@ -232,7 +235,7 @@ ${Number.isFinite(tempC) && tempC<=16 ? "低溫時必須選擇保暖長袖上衣
 場合：${occasion}，風格偏好：${style}，目前溫度：${tempC != null ? tempC + "度" : "未知"}，地點：${location}。
 使用者資料：${profilePromptBlock(profile)}。請注意不同性別/視角的版型重點與審美差異（例如肩線、腰臀比例、整體比例感），但避免刻板印象。
 AI記憶(偏好)：${styleMemory || "無"}
-衣櫥清單：${JSON.stringify((closet || []).map(i => ({ id: i.id, name: i.name, category: i.category, location: i.location, style:i.style, colors:i.colors, temp:i.temp, thickness:i.thickness, material:i.material, warmth:i.warmth })))}
+衣櫥清單：${JSON.stringify((closet || []).map(i => ({ id: i.id, name: i.name, category: i.category, location: i.location, style:i.style, colors:i.colors, temp:i.temp, thickness:i.thickness, material:i.material, warmth:i.warmth, subcategory:i.subcategory, season:i.season, fit:i.fit, sleeve:i.sleeve })))}
 
 請嚴格以 JSON 格式回傳：
 {

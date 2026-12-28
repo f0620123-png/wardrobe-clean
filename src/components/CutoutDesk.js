@@ -1,23 +1,16 @@
+import ItemFields from "./ItemFields";
+import {inferType} from "../lib/types";
 import {storageError} from "../db";
 import QuickCut from "./QuickCut";
 import React, { useRef, useState, useEffect } from "react";
 import { selectRegion } from "../lib/selection";
 import { mask } from "../lib/cutout";
 
-const categories = [
-  "上衣",
-  "下著",
-  "外套",
-  "鞋子",
-  "包包",
-  "飾品",
-  "帽子",
-  "內著",
-  "配件",
-];
-
 export function inferCategory(name) {
+  const match=inferType(name);
+  if(match)return match.category;
   const rules = [
+    [/洋裝|連身裙|dress/i,"洋裝"],
     [/外套|大衣|夾克|風衣|jacket|coat/i, "外套"],
     [/褲|裙|jeans|skirt|pants/i, "下著"],
     [/鞋|靴|shoe|boot/i, "鞋子"],
@@ -199,7 +192,7 @@ export default function CutoutDesk({ save, back, onBusy }) {
       ...pieces,
       {
         ...piece,
-        category,
+        category,subcategory:inferType(name)?.subcategory||"",season:"四季",fit:"一般",thickness:3,
         name: pieces.length ? category + " " + (pieces.length + 1) : name,
         style: "休閒",
       },
@@ -458,20 +451,6 @@ export default function CutoutDesk({ save, back, onBusy }) {
                 value={p.name}
                 onChange={(e) => change(i, { name: e.target.value })}
               />
-              <select
-                aria-label="類別"
-                value={p.category}
-                onChange={(e) => change(i, { category: e.target.value })}
-              >
-                {categories.map((c) => (
-                  <option key={c}>{c}</option>
-                ))}
-              </select>
-              <input
-                aria-label="風格"
-                value={p.style}
-                onChange={(e) => change(i, { style: e.target.value })}
-              />
               <label>
                 主色
                 <input
@@ -486,6 +465,7 @@ export default function CutoutDesk({ save, back, onBusy }) {
                 移除此件
               </button>
             </div>
+            <ItemFields value={p} change={patch=>change(i,patch)}/>
           </article>
         ))}
         {error && <p role="alert">{error}</p>}

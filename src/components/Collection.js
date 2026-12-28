@@ -1,3 +1,5 @@
+import {TypePicker} from "./ItemFields";
+import {categories as types,label,detailsOf,parent,clean,inferType} from "../lib/types";
 import {loadFullImage} from "../db";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -32,18 +34,7 @@ export function Hanger({ size = 21 }) {
   );
 }
 
-const categories = [
-  "全部",
-  "上衣",
-  "外套",
-  "下著",
-  "鞋子",
-  "包包",
-  "配件",
-  "內著",
-  "帽子",
-  "飾品",
-];
+const categories=["全部",...types,"內著","帽子","飾品"];
 const examples = [
   ["奶油色針織衫", "上衣", "#e9dfc9"],
   ["麂皮飛行外套", "外套", "#503528"],
@@ -194,7 +185,7 @@ function Hook({ bottom }) {
 
 function Rack({ items, renderProduct }) {
   const rows = [
-    ["上衣", "外套", "內搭", "內著"],
+    ["上衣", "洋裝", "外套", "內搭", "內著"],
     ["下著"],
     ["鞋子", "包包", "帽子", "配件", "飾品"],
   ];
@@ -258,10 +249,11 @@ function Detail({ item, onClose, actions, selected, openAdd }) {
         </button>
         <h2>{item.name}</h2>{item.reconstruction&&<small>AI 合成 · {item.reconstruction}，遮擋處由模型推測</small>}
         <p>
-          {[item.category, colorGroup(item), item.location || "示範單品"].join(
+          {[label(item.category)+(item.subcategory?" → "+item.subcategory:""), colorGroup(item), item.location || "示範單品"].join(
             " · ",
           )}
         </p>
+        {item.cell===undefined && <p className="item-traits">{item.season}<br/>{detailsOf(item)}</p>}
         {item.cell !== undefined ? (
           <button className="solid" onClick={() => run(openAdd)}>
             新增我的單品
@@ -313,31 +305,33 @@ export function Collection({
 }) {
   const [mode, setMode] = useState("衣架");
   const [filter, setFilter] = useState("");
+  const [sub,setSub]=useState("");
+  useEffect(()=>{if(category==="全部")setSub("");},[category]);
   const [palette, setPalette] = useState(false);
   const [search, setSearch] = useState(false);
   const [multi, setMulti] = useState(false);
   const [detail, setDetail] = useState(null);
   useEffect(() => {
     setFilter("");
+    setSub("");
     setMulti(false);
   }, [empty]);
-  const source = empty ? examples : items;
+  const source = (empty ? examples : items).map(item=>item.subcategory || item.typeCleared ? item :
+    {...item,subcategory:inferType(item.name,item.category)?.subcategory});
   const visible = source.filter((item) => {
     const group = item.category === "內搭" ? "內著" : item.category;
     return (
-      (category === "全部" || category === group) &&
+      (category === "全部" || category === group || parent(group)===category) && (!sub || sub===item.subcategory) &&
       (!filter || colorGroup(item) === filter) &&
       [
-        item.name,
+        item.name,item.subcategory,item.season,detailsOf(item),label(group),
         group,
         item.style,
         item.material,
         item.location,
         colorGroup(item),
       ].some((value) =>
-        String(value || "")
-          .toLowerCase()
-          .includes(query.trim().toLowerCase()),
+        clean(value).includes(clean(query)),
       )
     );
   });
@@ -366,7 +360,7 @@ export function Collection({
           <span className="caption">
             <b>{item.name}</b>
             <small>
-              {item.category} · {item.location || colorGroup(item)}
+              {item.subcategory||label(item.category)} · {item.location || colorGroup(item)}
             </small>
           </span>
         )}
@@ -471,13 +465,14 @@ export function Collection({
           {filter || "顏色"}
           <ChevronDown size={14} />
         </button>
+        <TypePicker filter value={{subcategory:sub}} onChange={({category,subcategory})=>{setCategory(category);setSub(subcategory);}}/>
         {categories.map((c) => (
           <button
             key={c}
             aria-pressed={category === c}
-            onClick={() => setCategory(c)}
+            onClick={() => {setSub("");setCategory(c);}}
           >
-            {c}
+            {label(c)}
           </button>
         ))}
       </div>
@@ -506,6 +501,7 @@ export function Collection({
             onClick={() => {
               setQuery("");
               setCategory("全部");
+              setSub("");
               setFilter("");
               actions.resetCity();
             }}

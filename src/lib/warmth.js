@@ -23,7 +23,7 @@ export function itemLabel(item) {
 export function thermalFit(item, weather) {
   const t = temperature(weather);
   const { category, warmth, thickness, temp } = item;
-  const text = [item.name, item.subcategory, item.material, item.season].join(
+  const text = [item.name, item.subcategory, item.material, item.sleeve, item.season==="冬季"||item.season==="夏季"?item.season:""].join(
     " ",
   );
   const insulated =
@@ -58,6 +58,7 @@ export function thermalFit(item, weather) {
     /涼鞋|拖鞋|露趾|sandals?|flip.flop/i.test(text)
   )
     return "skip";
+  if(category==="洋裝") return "skip";
   if (!layers[category]) return isHot(weather) && insulated ? "skip" : "ok";
   if (!defaultRange && (t < temp?.min || t > temp?.max)) return "skip";
   if (isHot(weather)) {

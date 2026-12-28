@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { waitForFrame, readAvatar } from "../lib/avatarImport";
 import sheet from "../look.png";
 import { loadFullImage, saveFullImage, deleteFullImage } from "../db";
 
@@ -8,55 +9,82 @@ const directions = ["正面", "左側", "背面", "右側"];
 const angles = ["正面", "左前", "左側", "左後", "背面", "右後", "右側", "右前"];
 const wrap = (n) => ((n % 360) + 360) % 360;
 
-function snapshot(source, w, h) {
+function snapshot(canvas, source, w, h) {
   if (!w || !h) throw Error("無法取得影像尺寸");
-  const canvas = document.createElement("canvas");
   const scale = Math.min(1, 1200 / Math.max(w, h));
   canvas.width = Math.round(w * scale);
   canvas.height = Math.round(h * scale);
   canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.88);
-}
-
-function waitFor(video, event) {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => finish(false), 12000);
-    const finish = (ok) => {
-      clearTimeout(timer);
-      video.onerror = null;
-      video["on" + event] = null;
-      if (ok) resolve();
-      else reject(Error("無法讀取影片，請改用 MP4（H.264）。"));
-    };
-    video["on" + event] = () => finish(true);
-    video.onerror = () => finish(false);
-  });
+  const data = canvas.toDataURL("image/jpeg", 0.88);
+  if (data === "data:,") throw Error("無法擷取畫面，請關閉其他分頁再試。");
+  return data;
 }
 
 async function importFrames(files, progress) {
+  if (files.length === 1 && /\.json$/i.test(files[0].name))
+    return readAvatar(files[0], progress);
+  const canvas = document.createElement("canvas");
   const frames = [];
-  if (files.length === 1 && files[0].type.startsWith("video/")) {
+  if (
+    files.length === 1 &&
+    (files[0].type.startsWith("video/") ||
+      /\.(mp4|mov|m4v)$/i.test(files[0].name))
+  ) {
     const video = document.createElement("video");
     video.muted = true;
     video.playsInline = true;
     video.preload = "auto";
     const url = URL.createObjectURL(files[0]);
     try {
-      const ready = waitFor(video, "loadedmetadata");
-      video.src = url;
-      await ready;
-      if (!Number.isFinite(video.duration) || video.duration < 1)
-        throw Error("請選擇完整轉一圈的影片。");
+      video.defaultMuted = true;
+      video.setAttribute("aria-hidden", "true");
+      video.style.cssText =
+        "position:fixed;left:0;bottom:0;width:2px;height:2px;opacity:.01;pointer-events:none";
+      document.body.appendChild(video);
+      const start = async (src) => {
+        video.src = src;
+        video.load();
+        // Muted playback asks mobile browsers to decode even when preload is ignored.
+        video.play().catch(() => {});
+        await waitForFrame(video);
+        video.pause();
+      };
+      try {
+        await start(url);
+      } catch (error) {
+        // Some WebKit versions fail range reads on file URLs. Limit the extra copy on phones.
+        if (files[0].size > 12 * 1024 * 1024) throw error;
+        video.pause();
+        const data = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () =>
+            reject(Error("讀取失敗，請先將影片下載到「檔案」再選取。"));
+          reader.readAsDataURL(files[0]);
+        });
+        await start(data);
+      }
+      if (video.duration < 1) throw Error("請選擇完整轉一圈的影片。");
       for (let i = 0; i < 36; i++) {
-        const seek = waitFor(video, "seeked");
-        video.currentTime = (i * video.duration) / 36;
-        await seek;
-        frames.push(snapshot(video, video.videoWidth, video.videoHeight));
+        const target = (i * video.duration) / 36;
+        if (
+          Math.abs(video.currentTime - target) > 0.001 &&
+          (i || video.currentTime > 0.05)
+        ) {
+          video.currentTime = target;
+          await waitForFrame(video, target);
+        }
+        frames.push(
+          snapshot(canvas, video, video.videoWidth, video.videoHeight),
+        );
         progress(i + 1, 36);
       }
     } finally {
+      video.pause();
       video.removeAttribute("src");
       video.load();
+      video.remove();
+      canvas.width = 0;
       URL.revokeObjectURL(url);
     }
   } else {
@@ -76,7 +104,7 @@ async function importFrames(files, progress) {
       try {
         img.src = url;
         await img.decode();
-        frames.push(snapshot(img, img.naturalWidth, img.naturalHeight));
+        frames.push(snapshot(canvas, img, img.naturalWidth, img.naturalHeight));
         progress(frames.length, files.length);
       } finally {
         URL.revokeObjectURL(url);
@@ -94,6 +122,7 @@ export default function Turntable({ onChoose, onReturn, hasOutfit, onReset }) {
   const [notice, setNotice] = useState("");
 
   const input = useRef(null);
+  const archive = useRef(null);
   useEffect(() => {
     let live = true;
     loadFullImage(key)
@@ -195,6 +224,16 @@ export default function Turntable({ onChoose, onReturn, hasOutfit, onReset }) {
         />
         <button disabled={!!busy} onClick={() => input.current.click()}>
           {busy || "匯入影片或照片"}
+        </button>
+        <input
+          ref={archive}
+          type="file"
+          hidden
+          accept=".json,application/json"
+          onChange={upload}
+        />
+        <button disabled={!!busy} onClick={() => archive.current.click()}>
+          匯入分身檔
         </button>
         {frames && (
           <>

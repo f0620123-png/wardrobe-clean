@@ -1510,3 +1510,20 @@ body:has(.type-sheet[open]){overflow:hidden}
 .angle-preview{display:flex;gap:8px;overflow-x:auto}
 .angle-preview figure{margin:0;flex:none;text-align:center;font-size:12px}
 .angle-preview img{width:72px;aspect-ratio:3/4;object-fit:contain;border-radius:10px}
+
+.local-fit,.fit-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.local-fit header b{font-size:16px;color:#4c6452}
+.local-fit header small{font-size:12px;text-align:right}
+.local-fit .spin{padding:0;min-width:0}
+.local-fit .spin-stage,.fit-single{width:100%;aspect-ratio:3/4;background:#f5f2ec;border-radius:20px;overflow:hidden;position:relative}
+.local-fit .spin-stage small{font-size:11px;bottom:4px;padding:3px 9px}
+.local-fit .spin-stage span{font-size:11px;top:6px;left:6px;padding:4px 8px}
+.fit-scene,.fit-scene>img,.fit-scene>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;object-fit:contain}
+.local-fit details,.ai-options{background:#f8f6f2;padding:12px 14px;border-radius:16px;color:#63493c;font-size:14px}
+.local-fit summary,.ai-options summary{font-weight:600;cursor:pointer}
+.fit-controls,.ai-options[open] summary{margin-top:8px}
+.fit-controls label{display:grid;grid-template-columns:42px 1fr;align-items:center;min-height:35px}
+.fit-controls input{accent-color:#805e50;width:100%}
+.fit-controls button,.fit-controls select{background:white;border:1px solid #dacfc8;border-radius:16px;padding:9px;color:inherit;width:100%;font-size:14px}
+.ai-options[open] summary{margin-bottom:12px}
+.ai-options .solid{width:100%;margin-top:10px}

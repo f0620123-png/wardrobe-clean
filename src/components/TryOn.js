@@ -3,6 +3,7 @@ import { loadFullImage } from "../db";
 
 import { jpeg } from "../lib/spin";
 import { SpinViewer } from "./Turntable";
+import LocalFit from "./LocalFit";
 import SpinTryOn from "./SpinTryOn";
 
 function Look({ image }) {
@@ -84,14 +85,14 @@ export default function TryOn({
       if (url) URL.revokeObjectURL(url);
     }
   }
-  async function generate() {
+  async function generate(photo = person) {
     if (busy || !enabled) return;
     if (
       !window.confirm(
         "將" +
-          (person ? "你的全身照和" : "") +
+          (photo ? "你的全身照和" : "") +
           items.length +
-          " 件單品照片傳至 Gemini 生成試穿照。請先確認帳戶有免費圖片額度，費用不明請取消。確認免費並同意傳送？",
+          " 件單品照片傳至 Gemini 生成 1 張試穿照，可能產生費用。確定傳送並生成？",
       )
     )
       return;
@@ -109,8 +110,9 @@ export default function TryOn({
       }
       const payload = {
         task: "tryOn",
-        model,
-        person: person || undefined,
+        model: photo ? "photo" : model,
+        ...(model === "spin" ? { angle: 0 } : {}),
+        person: photo || undefined,
         garments,
       };
       if (JSON.stringify(payload).length > 4000000)
@@ -210,6 +212,7 @@ export default function TryOn({
           enabled={enabled}
           request={request}
           openAvatar={openAvatar}
+          generateFront={generate}
           result={result}
           finish={(frames) => {
             update(frames);
@@ -220,9 +223,12 @@ export default function TryOn({
         />
       ) : (
         <>
-          {person && (
-            <img className="try-person" src={person} alt="試穿人物原照" />
-          )}
+          <LocalFit
+            key={model}
+            items={items}
+            model={model}
+            frames={person ? [person] : undefined}
+          />
           {person && (
             <button
               disabled={busy}
@@ -242,22 +248,22 @@ export default function TryOn({
           <button
             className="solid"
             disabled={!enabled || busy || items.length > 12}
-            onClick={generate}
+            onClick={() => generate()}
           >
             {working
               ? "正在生成全身照…"
               : result
-                ? "重新生成試穿照"
-                : "生成整套試穿照"}
+                ? "Gemini 重新生成 1 張"
+                : "確認搭配 · Gemini 精修 1 張"}
           </button>
         </>
       )}
       <small>
         {!enabled
-          ? "請到「設定」填入支援圖片生成的 Gemini API 金鑰。"
+          ? "免費預覽免金鑰。要精修時，請到「設定」填入 Gemini API 金鑰。"
           : items.length > 12
             ? "一次最多試穿 12 件。"
-            : "不用先去背。確認後才會把所選照片傳到 Gemini。"}{" "}
+            : "確認後才會傳送所選照片到 Gemini，可能產生費用。"}{" "}
       </small>
       {error && <small role="alert">{error}</small>}
     </section>

@@ -3,3 +3,7 @@ Xuebin Qin et al. https://github.com/xuebinqin/U-2-Net (Apache-2.0)
 Unmodified U2NetP ONNX weights distributed via rembg:
 https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx
 ONNX Runtime Web 1.20.1 https://github.com/microsoft/onnxruntime (MIT)
+
+Google MediaPipe Tasks Vision 0.10.32 and Pose Landmarker Lite (Apache-2.0)
+https://github.com/google-ai-edge/mediapipe
+https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task

@@ -2,3 +2,4 @@ node_modules/
 build/
 .env*
 /public/runtime-1.20.1/
+/public/vision-0.10.32/

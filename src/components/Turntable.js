@@ -259,7 +259,7 @@ export default function Turntable({ onChoose, onReturn, hasOutfit, onReset }) {
   );
 }
 
-export function SpinViewer({ frames, demo = false }) {
+export function SpinViewer({ frames, demo = false, renderFrame }) {
   const [angle, setAngle] = useState(0);
   const drag = useRef(null);
   const count = demo ? 8 : frames.length;
@@ -304,7 +304,12 @@ export function SpinViewer({ frames, demo = false }) {
           drag.current = null;
         }}
       >
-        {!demo && <img src={frames[index]} draggable={false} alt="" />}
+        {!demo &&
+          (renderFrame ? (
+            renderFrame(frames[index], degrees)
+          ) : (
+            <img src={frames[index]} draggable={false} alt="" />
+          ))}
         <span>{label}</span>
         <small>← 左右拖曳 360° →</small>
       </div>

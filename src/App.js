@@ -1,6 +1,7 @@
 import ItemFields from "./components/ItemFields";
 import {inferType,taxonomy} from "./lib/types";
 import {temperature,isCold,isHot,lightLayers,layers,itemLabel,thermalFit,missingLayers,validOutfit} from "./lib/warmth";
+import FlatLay from "./components/FlatLay";
 import TryOn,{SavedLook} from "./components/TryOn";
 import QuickCut from "./components/QuickCut";
 import CutoutDesk,{inferCategory,sampleColor} from "./components/CutoutDesk";
@@ -449,6 +450,8 @@ function Wardrobe({initial}) {
   const [activePicker, setActivePicker] = useState("topId");
   const [sortMode, setSortMode] = useState("recommended");
   const [pickForSpin,setPickForSpin]=useState(false);
+  const flatDraft=useRef(null);
+  const [flatMode,setFlatMode]=useState(true);
   const [trySubject,setTrySubject]=useState({model:"female",person:""});
   const [tryLook,setTryLook]=useState(null);
   const [savedMix, setSavedMix] = useState(null);
@@ -2149,14 +2152,14 @@ function Wardrobe({initial}) {
     const outfitKey = JSON.stringify(currentOutfit);
     const look = tryLook?.key===outfitKey ? tryLook : null;
     const mixSignature = JSON.stringify([mixOccasion, currentOutfit, look?.id]);
-    async function storeMix(today) {
+    async function storeMix(today, flatImage) {
       if (loading) return;
       setLoading(true);
       const id=uid();
-      const lookId=look ? "look-"+id : undefined;
+      const lookId=flatImage ? "flat-"+id : look ? "look-"+id : undefined;
       try {
-        if (look) await saveFullImage(lookId,look.image);
-        const record={id,lookId,type:"mix",createdAt:Date.now(),title:(Array.isArray(look?.image)?"360° 試穿｜":"自選｜")+mixOccasion,outfit:currentOutfit};
+        if (lookId) await saveFullImage(lookId,flatImage || look.image);
+        const record={id,lookId,type:"mix",createdAt:Date.now(),title:(flatImage?"平面穿搭｜":Array.isArray(look?.image)?"360° 試穿｜":"自選｜")+mixOccasion,outfit:currentOutfit};
         if (today) {
           const next=[{...record,woreAt:Date.now(),satisfaction:"",extra:{wearMode:"today"}},...timeline];
           if(!saveJson(K.TIMELINE,next))throw Error();
@@ -2165,8 +2168,9 @@ function Wardrobe({initial}) {
         } else {
           const next=[record,...favorites];
           if(!saveJson(K.FAVORITES,next))throw Error();
-          setFavorites(next);setSavedMix(mixSignature);
+          setFavorites(next);if(!flatImage)setSavedMix(mixSignature);
         }
+        return true;
       } catch {
         if(lookId) await deleteFullImage(lookId).catch(()=>{});
         alert("無法儲存，請確認本機空間。");
@@ -2199,16 +2203,28 @@ function Wardrobe({initial}) {
 
         {selectedItems.length > 0 && (
           <div className="mix-preview">
+            <div className="try-modes flat-modes" aria-label="預覽方式">
+              <button disabled={loading} aria-pressed={flatMode} onClick={()=>setFlatMode(true)}>平面 2D</button>
+              <button disabled={loading} aria-pressed={!flatMode && trySubject.model!=="spin"} onClick={()=>{
+                if(trySubject.model==="spin"){setTrySubject({model:"female",person:""});setTryLook(null);}
+                setFlatMode(false);
+              }}>全身試穿</button>
+              <button disabled={loading} aria-label="360° 數位分身試穿" aria-pressed={!flatMode && trySubject.model==="spin"} onClick={()=>{
+                if(trySubject.model!=="spin"){setTrySubject({model:"spin",person:""});setTryLook(null);}
+                setFlatMode(false);
+              }}>360° 分身</button>
+            </div>
+            {flatMode ? <FlatLay key={outfitKey} draft={flatDraft} outfitKey={outfitKey} items={selectedItems} store={storeMix} busy={loading}/> :
             <TryOn subject={trySubject} setSubject={setTrySubject} items={selectedItems} enabled={!!geminiKey} request={apiPostGemini}
               openAvatar={()=>setTab("spin")} save={()=>storeMix(false)} saved={savedMix===mixSignature}
               result={look?.image} busy={loading} setBusy={setLoading}
               update={image=>setTryLook(image?{image,key:outfitKey,id:uid()}:null)}
-              wear={()=>storeMix(true)}/>
-            <details><summary>手動調整人偶拼貼</summary><Studio items={selectedItems}/></details>
+              wear={()=>storeMix(true)}/>}
+            {!flatMode && <details><summary>手動調整人偶拼貼</summary><Studio items={selectedItems}/></details>}
             <button style={styles.btn} onClick={()=>setTab("spin")} disabled={loading}>管理 360° 數位分身</button>
             <details><summary>檢視搭配清單</summary>{OutfitPreviewBoard({ title: "搭配預覽", selectedItems })}</details>
             <div className="closet-actions">
-              {!Array.isArray(look?.image) && <button style={styles.btnPrimary} disabled={loading || savedMix === mixSignature}
+              {!flatMode && !Array.isArray(look?.image) && <button style={styles.btnPrimary} disabled={loading || savedMix === mixSignature}
                 onClick={()=>storeMix(false)}>{savedMix === mixSignature ? "已收藏" : "收藏搭配"}</button>}
               <button style={styles.btn} disabled={loading} onClick={() => { setHubSub("favorites"); setTab("hub"); }}>查看收藏</button>
             </div>
@@ -3224,10 +3240,10 @@ return (
             deleteFullImage(draftKey).catch(()=>{});
           }}
           onChoose={()=>{
-            setTrySubject({model:"spin",person:""});setTryLook(null);
+            setFlatMode(false);setTrySubject({model:"spin",person:""});setTryLook(null);
             setPickForSpin(true);setSelectedIds([]);setCatFilter("全部");setClosetQuery("");setTab("closet");
           }}
-          onReturn={()=>{setTrySubject({model:"spin",person:""});setTryLook(null);setTab("mix");}}/>}
+          onReturn={()=>{setFlatMode(false);setTrySubject({model:"spin",person:""});setTryLook(null);setTab("mix");}}/>}
         {tab === "mix" && renderMix()}
         {tab === "stylist" && <StylistPage />}
         {tab === "hub" && <HubPage />}

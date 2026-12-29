@@ -37,6 +37,18 @@ export function SavedLook({ id, fallback = null, small = false }) {
   if (!image) return fallback;
   if (small)
     return <img src={Array.isArray(image) ? image[0] : image} alt="試穿紀錄" />;
+  if (String(id).startsWith("flat-"))
+    return (
+      <figure className="look-photo">
+        <img src={image} alt="平面穿搭圖" />
+        <figcaption>
+          平面 2D ·{" "}
+          <a href={image} download="我的平面穿搭.jpg">
+            下載圖片
+          </a>
+        </figcaption>
+      </figure>
+    );
   return <Look image={image} />;
 }
 
@@ -195,14 +207,6 @@ export default function TryOn({
           e.target.value = "";
         }}
       />
-      <button
-        className="avatar-mode"
-        disabled={busy}
-        aria-pressed={model === "spin"}
-        onClick={() => change("spin")}
-      >
-        360° 數位分身試穿
-      </button>
       {model === "spin" ? (
         <SpinTryOn
           key={JSON.stringify(items.map((i) => i.id))}

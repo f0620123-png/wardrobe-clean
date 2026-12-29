@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { measure, placement } from "../src/lib/fit.js";
+import { measure, placement, legRow } from "../src/lib/fit.js";
 
 test("shoulders, hips and feet follow the photograph instead of the viewport", () => {
   const points = [];
@@ -31,4 +31,30 @@ test("fallback, side view, back view and garment length", () => {
   assert.ok(fit(90).width < fit(0).width);
   assert.equal(fit(180).width, fit(0).width);
   assert.ok(fit(0, "短褲").height < fit(0, "長褲").height);
+});
+
+test("trousers follow the actual leg separation independently of shoulders", () => {
+  const body = {
+    shoulder: { x: 30, y: 36 },
+    hip: { x: 31, y: 58 },
+    knee: { x: 32, y: 76 },
+    foot: { x: 33, y: 95 },
+    width: 16,
+    spread: [9, 8, 9],
+  };
+  const pants = placement({ category: "下著", name: "牛仔褲" }, body, 0.56, 0);
+  const at = (y) => legRow(pants.legs, (y - pants.y) / pants.height);
+  const center = (y) => pants.x + (at(y).x - 0.5) * pants.width;
+  assert.ok(Math.abs(center(76)-32)<1e-6);
+  assert.ok(Math.abs(center(95)-33)<1e-6);
+  assert.ok(at(58).span * pants.width >= 18);
+  assert.ok(at(95).gap * pants.width < 3);
+  assert.equal(
+    placement({ category: "下著" }, { ...body, width: 24 }, 0.56, 0).width,
+    pants.width,
+  );
+  const shirt = placement({ category: "上衣" }, body, 0.56, 0);
+  assert.ok(shirt.y < 32 && shirt.y + shirt.height > 58);
+  const bag = placement({ category: "包包", name: "肩背包" }, body, 0.56, 0);
+  assert.ok(bag.y < 36 && bag.y + bag.height > 54);
 });

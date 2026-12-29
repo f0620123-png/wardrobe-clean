@@ -4,10 +4,16 @@ import { loadFullImage } from "../db";
 import { cutout } from "../lib/cutout";
 import { autoCut } from "../lib/autoCut";
 import { placement } from "../lib/fit";
+import { outline, drape } from "../lib/garment";
 import { detect } from "../lib/pose";
 
-function LayerPhoto({ item, smart, onReady }) {
-  const [image, setImage] = useState("");
+function LayerPhoto({ item, smart, onReady, box }) {
+  const [source, setSource] = useState(null);
+  const { legs, shoulderLine } = box;
+  const image = React.useMemo(
+    () => (source ? drape(source, { legs, shoulderLine }) : item.image),
+    [source, legs, shoulderLine, item.image],
+  );
   useEffect(() => {
     let live = true;
     async function prepare() {
@@ -17,14 +23,19 @@ function LayerPhoto({ item, smart, onReady }) {
       try {
         const next = smart
           ? (await autoCut(src, false)).image
-          : await cutout(src, 36);
+          : await cutout(
+              src,
+              36,
+              item.category === "包包" && !/手拿|腰包|後背/.test(item.name),
+            );
+        const shape = await outline(next);
         if (live) {
-          setImage(next);
+          setSource(shape);
           onReady(smart ? "已智慧去背" : "已快速去背");
         }
       } catch {
         if (live) {
-          setImage(src);
+          setSource(null);
           onReady("去背失敗，暫用原圖");
         }
       }
@@ -33,7 +44,7 @@ function LayerPhoto({ item, smart, onReady }) {
     return () => {
       live = false;
     };
-  }, [item.id, item.image, smart, onReady]);
+  }, [item.id, item.image, item.name, item.category, smart, onReady]);
   return (
     <image
       href={image || item.image}
@@ -59,7 +70,7 @@ function Layer({ item, box, settings, report }) {
       width={w}
       height={(box.height * height) / 100}
     >
-      <LayerPhoto item={item} smart={smart} onReady={ready} />
+      <LayerPhoto box={box} item={item} smart={smart} onReady={ready} />
     </svg>
   );
 }
@@ -110,9 +121,13 @@ function Scene({ src, angle, model, items, settings, cache, status, report }) {
     };
   }, [src, cache, status]);
   const body = cache.get(src) || detected?.body || cache.values().next().value;
-  const layers = items
-    .map((item) => ({ item, box: placement(item, body, aspect, angle) }))
-    .sort((a, b) => a.box.z - b.box.z);
+  const layers = React.useMemo(
+    () =>
+      items
+        .map((item) => ({ item, box: placement(item, body, aspect, angle) }))
+        .sort((a, b) => a.box.z - b.box.z),
+    [items, body, aspect, angle],
+  );
   return (
     <div className="fit-scene">
       {src && (

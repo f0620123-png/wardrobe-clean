@@ -18,3 +18,15 @@ test('transparent margins preserve white fabric',()=>{
   data.fill(255,16,20);
   assert.deepEqual(mask(data,3,3,40),[1,1,1,1]);
 });
+test("remove the enclosed handle opening only for a bag preview",()=>{
+  const data=new Uint8ClampedArray(10*10*4).fill(255);
+  for(let y=1;y<9;y++)for(let x=2;x<8;x++){
+    if(y===1||y>=6||x===2||x===7) data[4*(y*10+x)]=0;
+  }
+  const original=data.slice();
+  mask(data,10,10,36,true);
+  mask(original,10,10,36);
+  assert.equal(data[4*35+3],0);
+  assert.equal(data[4*32+3],255);
+  assert.equal(original[4*35+3],255);
+});

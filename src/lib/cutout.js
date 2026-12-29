@@ -1,5 +1,5 @@
 // Remove only pixels reachable from the border. Preserve matching fabric inside.
-export function mask(data, w, h, tolerance) {
+export function mask(data, w, h, tolerance, handle = false) {
   const corners = [0, w-1, w*(h-1), w*h-1].map(i => i*4);
   const distance = (a,b) => Math.max(...[0,1,2].map(k => Math.abs(data[a+k]-data[b+k])));
   const score = a => corners.reduce((s,b)=>s+distance(a,b),0);
@@ -19,6 +19,18 @@ export function mask(data, w, h, tolerance) {
   }
   for(let x=0;x<w;x++){visit(x); visit(w*(h-1)+x);}
   for(let y=0;y<h;y++){visit(y*w); visit(y*w+w-1);}
+  // A loop of dark strap can isolate the backdrop from all four borders.
+  // Only seed the opening on preview copies with a matching solid background.
+  if (handle && opaqueBackground) {
+    const y = Math.floor(h * .36) * w;
+    const middle = Math.floor(w / 2);
+    const fabric = x => distance(bg,(y+x)*4) > 2*tolerance;
+    let left=middle, right=middle;
+    while(left>0&&!fabric(left))left--;
+    while(right<w-1&&!fabric(right))right++;
+    if(left>0 && right<w-1 && right-left>w*.16 && right-left<w*.84)
+      visit(y+middle);
+  }
   for(let j=0;j<end;j++){
     const i=queue[j];
     if(i%w) visit(i-1);
@@ -37,7 +49,7 @@ export function mask(data, w, h, tolerance) {
   return [left,top,right-left+1,bottom-top+1];
 }
 
-export async function cutout(src, tolerance) {
+export async function cutout(src, tolerance, handle = false) {
   const img=new Image();
   img.src=src;
   await img.decode();
@@ -47,7 +59,7 @@ export async function cutout(src, tolerance) {
   const ctx=canvas.getContext("2d");
   ctx.drawImage(img,0,0);
   const pixels=ctx.getImageData(0,0,img.width,img.height);
-  const [x,y,w,h]=mask(pixels.data,img.width,img.height,tolerance);
+  const [x,y,w,h]=mask(pixels.data,img.width,img.height,tolerance,handle);
   canvas.width=w;
   canvas.height=h;
   ctx.putImageData(pixels,-x,-y);

@@ -1,3 +1,4 @@
+import AnchorPage from "./stylist/AnchorPage";
 import {Studio as StyleTools,Review} from "./stylist/Studio";
 import {recommend} from "./stylist/today";
 import ItemFields from "./components/ItemFields";
@@ -510,6 +511,7 @@ function Wardrobe({initial}) {
   const [styPrefs,setStyPrefs]=useState(()=>loadJson("wg_local_style_v1",{}));
   const [styTurn,setStyTurn]=useState(0);
   const [styOccasion, setStyOccasion] = useState("日常");
+  const [anchorSession,setAnchorSession]=useState(null);
   const [styStyle, setStyStyle] = useState("極簡");
 
   const [mixWeatherMode, setMixWeatherMode] = useState("now");
@@ -1952,6 +1954,7 @@ function Wardrobe({initial}) {
       <Collection pickForSpin={pickForSpin} items={closetFiltered} empty={!closetSafe.length} location={location}
         category={catFilter} setCategory={setCatFilter} query={closetQuery} setQuery={setClosetQuery}
         selected={selectedIds} actions={{
+          anchor:item=>openAnchors([item]),
           cutout:()=>setTab("cutout"),spin:()=>setTab("spin"), batch:openBatchImport, add:openAdd, toggle:toggleSelect,
           zoom:handleViewFullImage, edit:openEditItem, move:moveItem, remove:handleDeleteItem,
           resetCity:()=>setLocation("全部")
@@ -1959,6 +1962,7 @@ function Wardrobe({initial}) {
         {selectedItems.length > 0 && (
           <div className="closet-selection">
             <strong>已選 {selectedItems.length} 件</strong>
+            <button className="solid" onClick={()=>openAnchors(selectedItems)}>鎖定所選並搭配</button>
             <button style={styles.btnPrimary} onClick={() => startMixFromCloset(selectedItems)}>用所選單品搭配</button>
             <button style={styles.btn} onClick={() => setSelectedIds([])}>清除</button>
             <label>移動到{" "}
@@ -1978,18 +1982,39 @@ function Wardrobe({initial}) {
       </>;
   }
 
-  function startMixFromCloset(items) {
-    setPickForSpin(false);
+  function openAnchors(items,fromMix=false) {
+    setAnchorSession({locked:items.map(i=>i.id)});
+    if(fromMix){setStyOccasion(mixOccasion);setStyWeatherMode(mixWeatherMode);}
+    setTab("stylist");
+    window.scrollTo(0,0);
+  }
+
+  function saveAnchored(items) {
+    const record={id:uid(),type:"mix",createdAt:Date.now(),title:"指定搭配｜"+styOccasion+" · "+styStyle,
+      styleName:styStyle,outfit:slotsForItems(items)};
+    const next=[record,...favorites];
+    if(!saveJson(K.FAVORITES,next)){alert("無法儲存收藏，請確認本機空間。");return false;}
+    setFavorites(next);
+    return true;
+  }
+
+  function slotsForItems(items) {
     const { topId, bottomId, outerId, shoeId } = roughOutfitFromSelected(items);
     const idsFor = (category) => items.filter((item) => item.category === category).map((item) => item.id);
-    setMixSlots({
+    return {
       topId, bottomId, outerId, shoeId,
       innerId: idsFor("內著")[0] || idsFor("內搭")[0] || null,
       hatId: idsFor("帽子")[0] || null,
       bagIds: idsFor("包包"),
       jewelryIds: idsFor("飾品"),
       accessoryIds: idsFor("配件"),
-    });
+    };
+  }
+
+  function startMixFromCloset(items,fromAnchor=false) {
+    if(!fromAnchor)setAnchorSession(null);
+    setPickForSpin(false);
+    setMixSlots(slotsForItems(items));
     setMixExplainResult(null);
     setSavedMix(null);
     setQuickFixTarget(null);
@@ -2243,6 +2268,8 @@ function Wardrobe({initial}) {
 
         {selectedItems.length > 0 && (
           <div className="mix-preview">
+            {anchorSession?<button onClick={()=>setTab("stylist")}>回指定搭配</button>:
+              <button onClick={()=>openAnchors(selectedItems,true)}>鎖定所選並搭配</button>}
             <div className="try-modes flat-modes" aria-label="預覽方式">
               <button disabled={loading} aria-pressed={flatMode} onClick={()=>setFlatMode(true)}>平面 2D</button>
               <button disabled={loading} aria-pressed={!flatMode && trySubject.model!=="spin"} onClick={()=>{
@@ -2406,6 +2433,12 @@ function Wardrobe({initial}) {
   }
 
   function renderStylistPage() {
+    if(anchorSession) return <div style={{padding:contentPad}}><AnchorPage session={anchorSession} update={setAnchorSession} pool={closetFiltered} closet={closetSafe}
+      ctx={{weather:styWeather,style:styStyle,occasion:styOccasion,profile,prefs:styPrefs,recent:recentWornIds}}
+      mode={styWeatherMode} changeMode={setStyWeatherMode} changeStyle={setStyStyle} changeOccasion={setStyOccasion} zoom={handleViewFullImage}
+      back={()=>setTab("closet")} close={()=>setAnchorSession(null)} save={saveAnchored}
+      preview={items=>{setMixOccasion(styOccasion);setMixWeatherMode(styWeatherMode);setFlatMode(false);setTryLook(null);
+        setTrySubject({model:profile.gender==="female"?"female":"male",person:""});startMixFromCloset(items,true);window.scrollTo(0,0);}}/></div>;
     const conditions=styWeather;
     const cold=isCold(conditions);
     const hot=isHot(conditions);
@@ -2424,6 +2457,7 @@ function Wardrobe({initial}) {
     return (
       <div style={{ padding: contentPad }}>
         <SectionTitle title="AI 造型師" />
+        {closetFiltered.length>0&&<button className="solid" onClick={()=>openAnchors([])}>指定單品搭配</button>}
         {!cold && !hot && !styResult && !suggested.length && <SampleLooks/>}
         {(cold || hot || suggested.length>0) && <section className="review weather-look">
           <h3>本機搭配建議</h3>

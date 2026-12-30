@@ -262,8 +262,8 @@ function Detail({ item, onClose, actions, selected, openAdd }) {
           </button>
         ) : (
           <div className="sheet-actions">
+            <button className="solid anchor-start" onClick={()=>run(()=>actions.anchor(item))}>用這件幫我搭配</button>
             <button
-              className="solid"
               onClick={() => run(() => actions.toggle(item.id))}
             >
               {selected ? "取消選取" : "選取搭配"}

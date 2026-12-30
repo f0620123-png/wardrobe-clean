@@ -1,3 +1,4 @@
+import {learnedScore} from "./learning.js";
 import {
   isCold,
   isHot,
@@ -46,7 +47,7 @@ export function recommend(
       .map((i, index) => ({
         i,
         score:
-          base(i) +
+          base(i) + learnedScore(i,prefs?.learning,weather) +
           body.preference(i) +
           6 * styleMatch(i, style) +
           5 * suits(i, occasion) +

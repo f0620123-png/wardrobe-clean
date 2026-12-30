@@ -1,3 +1,5 @@
+import Academy,{Feedback} from "./stylist/Academy";
+import {learn,learnedScore} from "./stylist/learning";
 import BackupPanel from "./components/BackupPanel";
 import AnchorPage from "./stylist/AnchorPage";
 import {Studio as StyleTools,Review} from "./stylist/Studio";
@@ -153,7 +155,7 @@ function compressImage(base64Str, maxWidth = 300, quality = 0.7) {
  */
 function buildStyleMemory({ favorites, notes, closet }) {
   const fav = favorites || [];
-  const tut = (notes || []).filter((n) => n.type === "tutorial" && n.aiSummary);
+  const tut = (notes || []).filter((n) => n.type === "tutorial" && !n.disabled && n.aiSummary);
 
   const tagCount = {};
   const doCount = {};
@@ -442,7 +444,7 @@ export default function App() {
 
 function Wardrobe({initial}) {
   const [tab, setTab] = useState(typeof window !== "undefined" && window.location.protocol === "file:" ? "spin" : "closet");
-  const [learnSub, setLearnSub] = useState("idea");
+  const [academyTab,setAcademyTab]=useState(0);
   const [hubSub, setHubSub] = useState("favorites");
 
   const [location, setLocation] = useState("全部");
@@ -546,9 +548,6 @@ function Wardrobe({initial}) {
   const [editOpen, setEditOpen] = useState(false);
   const [editDraft, setEditDraft] = useState(null);
 
-  const [noteText, setNoteText] = useState("");
-  const [noteImage, setNoteImage] = useState(null);
-  const [noteAI, setNoteAI] = useState(null);
 
   // ================= 新增的大圖預覽狀態 =================
   const [fullViewMode, setFullViewMode] = useState(null);
@@ -1274,41 +1273,14 @@ function Wardrobe({initial}) {
     setTimeline(timeline.filter((x) => x.id !== id));
   }
 
-  async function createNote({ doAiSummary, type }) {
-    if (!noteText && !noteImage) return alert("請輸入文字或上傳圖片");
-
-    setLoading(true);
-    try {
-      let aiSummary = null;
-      if (doAiSummary) {
-        const j = await apiPostGemini({
-          task: "noteSummarize",
-          text: noteText || "",
-          imageDataUrl: noteImage || null
-        });
-        aiSummary = j;
-        setNoteAI(j);
-      }
-
-      const n = {
-        id: uid(),
-        type, 
-        createdAt: Date.now(),
-        text: noteText || "",
-        image: noteImage || null,
-        aiSummary
-      };
-      setNotes((prev) => [n, ...prev]);
-
-      setNoteText("");
-      setNoteImage(null);
-      alert("已新增");
-    } catch (e) {
-      alert(e.message || "失敗");
-    } finally {
-      setLoading(false);
-    }
+  function commitLearning(next){
+    if(!saveJson(K.NOTES,next)){alert("儲存空間不足，請先匯出備份或減少圖片。");return false;}
+    setNotes(next);
+    return true;
   }
+  const learning=useMemo(()=>learn(notes,timeline,getOutfitItemIds),[notes,timeline]);
+  const localPrefs=useMemo(()=>({...styPrefs,learning}),[styPrefs,learning]);
+
 
   /**
    * ===========
@@ -2435,7 +2407,7 @@ function Wardrobe({initial}) {
 
   function renderStylistPage() {
     if(anchorSession) return <div style={{padding:contentPad}}><AnchorPage session={anchorSession} update={setAnchorSession} pool={closetFiltered} closet={closetSafe}
-      ctx={{weather:styWeather,style:styStyle,occasion:styOccasion,profile,prefs:styPrefs,recent:recentWornIds}}
+      ctx={{weather:styWeather,style:styStyle,occasion:styOccasion,profile,prefs:localPrefs,recent:recentWornIds}}
       mode={styWeatherMode} changeMode={setStyWeatherMode} changeStyle={setStyStyle} changeOccasion={setStyOccasion} zoom={handleViewFullImage}
       back={()=>setTab("closet")} close={()=>setAnchorSession(null)} save={saveAnchored}
       preview={items=>{setMixOccasion(styOccasion);setMixWeatherMode(styWeatherMode);setFlatMode(false);setTryLook(null);
@@ -2446,7 +2418,7 @@ function Wardrobe({initial}) {
     const missing=missingLayers(styPool,conditions);
     const unknown=closetFiltered.filter(item=>thermalFit(item,conditions)==="unknown");
     const look=recommend(styPool,{weather:conditions,occasion:styOccasion,style:styStyle,
-      profile,prefs:styPrefs,turn:styTurn,day:new Date().getDate()+(styWeatherMode==="next"?1:0),
+      profile,prefs:localPrefs,turn:styTurn,day:new Date().getDate()+(styWeatherMode==="next"?1:0),
       base:item=>scoreCandidateForSlot(item,{categories:[item.category]},{weather:conditions,occasion:styOccasion,recentIds:recentWornIds})});
     const suggested=look.items;
     async function mark(item,warmth) {
@@ -2476,8 +2448,10 @@ function Wardrobe({initial}) {
           {!missing.length && <>
             <OutfitCollage items={suggested} onZoom={handleViewFullImage}/>
             <p>{suggested.map(itemLabel).join(" ＋ ")}</p>
+            {(learning.rules.length>0||learning.votes.length>0)&&<p>已套用 {learning.rules.length} 個教材關鍵詞、{learning.votes.length} 筆回饋。{suggested.filter(i=>learnedScore(i,learning,conditions)>0).map(itemLabel).join("、") || "目前沒有獲得加分的單品"}{suggested.some(i=>learnedScore(i,learning,conditions)>0)?"獲得偏好加分。":""}</p>}
             <Review look={look} change={()=>setStyTurn(t=>t+1)}/>
             <button className="solid" onClick={()=>startMixFromCloset(suggested)}>用這套試穿</button>
+            <Feedback key={JSON.stringify([suggested.map(i=>i.id),conditions.feelsLikeC,conditions.tempC])} items={suggested} weather={conditions} uid={uid} notes={notes} commit={commitLearning}/>
           </>}
           {unknown.length>0 && <details open={!!missing.length}>
             <summary>確認衣物厚薄（{unknown.length} 件）</summary>
@@ -2624,74 +2598,6 @@ function Wardrobe({initial}) {
     );
   }
 
-  function LearnPage() {
-    const currentType = learnSub === "idea" ? "idea" : "tutorial";
-    const ideaNotes = notes.filter((x) => x.type === "idea");
-    const tutNotes = notes.filter((x) => x.type === "tutorial");
-
-    return (
-      <div style={{ padding: contentPad }}>
-
-        <div style={{ marginTop: 10, ...styles.card }}>
-          <div style={styles.segmentWrap}>
-            <button style={styles.chip(learnSub === "idea")} onClick={() => setLearnSub("idea")}>靈感 ({ideaNotes.length})</button>
-            <button style={styles.chip(learnSub === "tutorial")} onClick={() => setLearnSub("tutorial")}>教材 ({tutNotes.length})</button>
-          </div>
-        </div>
-
-        <div style={{ marginTop: 12, ...styles.card }}>
-          <div style={{ fontWeight: 750, marginBottom: 8 }}>新增筆記</div>
-          <textarea style={styles.textarea} placeholder="輸入穿搭心得、或上傳參考圖片..." value={noteText} onChange={(e) => setNoteText(e.target.value)} />
-          <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <input type="file" accept="image/*" onChange={(e) => {
-              const f = e.target.files[0];
-              if (!f) return;
-              const r = new FileReader();
-              r.readAsDataURL(f);
-              r.onload = () => compressImage(r.result, 320, 0.6).then(setNoteImage);
-            }} style={{ display: "none" }} id="noteImgUp" />
-            <label htmlFor="noteImgUp" style={styles.btnGhost}>上傳圖</label>
-            {noteImage && <img src={noteImage} alt="" style={{ height: 40, borderRadius: 8, objectFit: "cover" }} />}
-            <div style={{ flex: 1 }} />
-            <button style={styles.btnPrimary} onClick={() => createNote({ doAiSummary: currentType === "tutorial", type: currentType })} disabled={loading}>
-              {loading ? "處理中..." : currentType === "idea" ? "＋ 新增靈感" : "＋ AI 解析教材"}
-            </button>
-          </div>
-        </div>
-
-        <SectionTitle title={`清單`} />
-
-        <div style={{ marginTop: 12, display: "grid", gap: 12 }}>
-          {(notes || []).filter((n) => n.type === currentType).slice(0, 30).map((n) => (
-            <div key={n.id} style={styles.card}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)" }}>{fmtDate(n.createdAt)}</div>
-                <button style={styles.btn} onClick={() => {
-                  if (window.confirm("刪除這筆筆記？")) setNotes(notes.filter(x => x.id !== n.id));
-                }} aria-label="刪除"><Trash2 size={16}/></button>
-              </div>
-              <div style={{ marginTop: 8, display: "flex", gap: 10 }}>
-                {n.image && <img src={n.image} alt="" style={{ width: 60, height: 60, borderRadius: 12, objectFit: "cover" }} />}
-                <div style={{ flex: 1, whiteSpace: "pre-wrap", fontSize: 14 }}>{n.text}</div>
-              </div>
-              {n.aiSummary && (
-                <div style={{ marginTop: 10, padding: 10, background: "rgba(0,0,0,0.04)", borderRadius: 12 }}>
-                  <div style={{ fontWeight: 700, marginBottom: 4 }}>AI 總結（學習用）</div>
-                  <div style={{ fontSize: 13 }}>
-                    標籤：{(n.aiSummary.tags || []).join("、")} <br/>
-                    建議作法：{(n.aiSummary.do || []).join("；")} <br/>
-                    避免作法：{(n.aiSummary.dont || []).join("；")}
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-
   function itemsFor(outfit){
     return getOutfitItemIds(outfit).map(getItemById).filter(Boolean);
   }
@@ -2704,9 +2610,9 @@ function Wardrobe({initial}) {
       </header>
       <div className="switch">
         {[["favorites","收藏"],["diary","穿搭日曆"],["learn","風格教材"]].map(([key,label])=>
-          <button key={key} aria-pressed={hubSub===key} onClick={()=>setHubSub(key)}>{label}</button>)}
+          <button key={key} aria-pressed={hubSub===key} onClick={()=>{if(key==="learn"){setAcademyTab(1);setTab("academy");}else setHubSub(key);}}>{label}</button>)}
       </div>
-      {hubSub==="favorites"?FavoritesPanel():hubSub==="diary"?DiaryPanel():LearnPage()}
+      {hubSub==="favorites"?FavoritesPanel():DiaryPanel()}
     </>;
   }
 
@@ -2770,6 +2676,7 @@ function Wardrobe({initial}) {
               </div>
               {t.lookId ? <SavedLook id={t.lookId} fallback={<OutfitCollage items={itemsFor(t.outfit)} onZoom={handleViewFullImage}/>}/> : <OutfitCollage items={itemsFor(t.outfit)} onZoom={handleViewFullImage}/>}
               <details><summary>這套穿搭的單品</summary>{renderOutfit(t.outfit)}</details>
+              <Feedback entry={t.id} items={itemsFor(t.outfit)} weather={{tempC:t.extra?.tempC}} uid={uid} notes={notes} commit={commitLearning}/>
               <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <div style={{ fontSize: 12, fontWeight: 650, color: "rgba(0,0,0,0.55)" }}>穿後感受</div>
                 {["滿意", "普通", "不滿意"].map((label) => (
@@ -3119,7 +3026,7 @@ async function onPickFilesBatch(files) {
 return (
   <ErrorBoundary>
   <div className="wardrobe-shell">
-      <Navigation tab={tab} go={key=>{setAddOpen(false); setTab(key);}}
+      <Navigation tab={tab} go={key=>{if(key==="academy")setAcademyTab(0);setAddOpen(false); setTab(key);}}
         disabled={loading || batchProgress?.running} city={location==="全部"?"全部地點":location}
         temperature={weather?.now?.tempC}>{weatherMenu()}</Navigation>
       <div className="canvas">
@@ -3316,6 +3223,11 @@ return (
           onReturn={()=>{setFlatMode(false);setTrySubject({model:"spin",person:""});setTryLook(null);setTab("mix");}}/>}
         {tab === "mix" && renderMix()}
         {tab === "stylist" && renderStylistPage()}
+        {tab==="academy"&&<div style={{padding:contentPad}}><Academy initial={academyTab} notes={notes} commit={commitLearning} uid={uid}
+          pool={closetFiltered} weather={getWeatherPack("now")} analyze={apiPostGemini} compress={compressImage}
+          open={items=>{setStyWeatherMode("now");openAnchors(items);}}
+          stylist={()=>{setAnchorSession(null);setStyTurn(0);setTab("stylist");window.scrollTo(0,0);}}
+          hasKey={!!geminiKey} busy={loading} setBusy={setLoading}/></div>}
         {tab === "hub" && <HubPage />}
         {tab === "settings" && SettingsPage()}
       </div>

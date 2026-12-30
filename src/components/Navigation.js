@@ -2,6 +2,7 @@ import {SavedLook} from "./TryOn";
 import React, { useState } from "react";
 import {
   BookHeart,
+  BookOpen,
   ChartNoAxesColumn,
   ChevronDown,
   CloudSun,
@@ -18,6 +19,7 @@ const links = [
   ["closet", "衣櫥", Shirt],
   ["mix", "搭配", Layers],
   ["stylist", "造型師", Sparkles],
+  ["academy","學習", BookOpen],
   ["hub", "穿搭誌", BookHeart],
   ["stats", "統計", ChartNoAxesColumn],
 ];

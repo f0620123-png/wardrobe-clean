@@ -1,3 +1,4 @@
+import {learnedScore} from "./learning.js";
 import {
   thermalFit,
   temperature,
@@ -53,7 +54,7 @@ export function explain(items, ctx) {
   const rank = items.reduce(
     (n, i) =>
       n +
-      3 * styleMatch(i, style) +
+      learnedScore(i,prefs?.learning,weather) + 3 * styleMatch(i, style) +
       3 * matches(i, palette) +
       fabric(i, weather) -
       2 * recent.has(i.id),

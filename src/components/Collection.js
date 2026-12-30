@@ -1,5 +1,5 @@
 import {TypePicker} from "./ItemFields";
-import {categories as types,label,detailsOf,parent,clean,inferType} from "../lib/types";
+import {categories as types,label,detailsOf,parent,searchText,inferType} from "../lib/types";
 import {loadFullImage} from "../db";
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -34,7 +34,7 @@ export function Hanger({ size = 21 }) {
   );
 }
 
-const categories=["全部",...types,"內著","帽子","飾品"];
+const categories=["全部",...types,"內著","帽子","飾品","待分類"];
 const examples = [
   ["奶油色針織衫", "上衣", "#e9dfc9"],
   ["麂皮飛行外套", "外套", "#503528"],
@@ -187,7 +187,7 @@ function Rack({ items, renderProduct }) {
   const rows = [
     ["上衣", "洋裝", "外套", "內搭", "內著"],
     ["下著"],
-    ["鞋子", "包包", "帽子", "配件", "飾品"],
+    ["鞋子", "包包", "帽子", "配件", "飾品", "待分類"],
   ];
   return (
     <div className="rack">
@@ -332,7 +332,7 @@ export function Collection({
         item.location,
         colorGroup(item),
       ].some((value) =>
-        clean(value).includes(clean(query)),
+        searchText(value).includes(searchText(query)),
       )
     );
   });

@@ -1,10 +1,11 @@
 import ItemFields from "./components/ItemFields";
-import {inferType,taxonomy} from "./lib/types";
+import {identify,rename,applyFields} from "./lib/naming";
+import {canonicalType,taxonomy} from "./lib/types";
 import {temperature,isCold,isHot,lightLayers,layers,itemLabel,thermalFit,missingLayers,validOutfit} from "./lib/warmth";
 import FlatLay from "./components/FlatLay";
 import TryOn,{SavedLook} from "./components/TryOn";
 import QuickCut from "./components/QuickCut";
-import CutoutDesk,{inferCategory,sampleColor} from "./components/CutoutDesk";
+import CutoutDesk,{sampleItem,sampleColor} from "./components/CutoutDesk";
 import WearReview from "./components/WearReview";
 import {readCatalog,commitCatalog,storageError} from "./db";
 import { Collection, Statistics, OutfitCollage, SampleLooks } from "./components/Collection";
@@ -939,6 +940,13 @@ function Wardrobe({initial}) {
     );
   }
 
+  async function suggestItem(file,ai,thumb){
+    const sample=await sampleItem(thumb).catch(()=>({}));
+    const dominant=/^#[0-9a-f]{6}$/i.test(ai.colors?.dominant)?ai.colors.dominant:sample.dominant||"#888888";
+    return {...identify(file.name,ai,dominant,sample.shape),
+      colors:{dominant,secondary:ai.colors?.secondary||"#CCCCCC"}};
+  }
+
   // 優化：加入 IndexedDB 大圖存儲與 AI 解析
   async function onPickFile(file) {
     if (loading) return;
@@ -969,7 +977,7 @@ function Wardrobe({initial}) {
           j = await apiPostGemini({ task: "vision", imageDataUrl: aiBase64 });
           if (j.error && !j.name) throw new Error(j.error);
         } catch {
-          setAddErr("可手動入庫。AI 辨識暫時無法使用，請填寫名稱與分類。");
+          setAddErr("AI 辨識暫時無法使用，已改用本機建議，請核對後入庫。");
           j = {};
         }
       }
@@ -977,23 +985,19 @@ function Wardrobe({initial}) {
       const newItem = {
         id: uid(),
         image: thumbBase64, 
-        name: j.name || file.name.replace(/\.[^.]+$/, "") || "未命名單品",
-        category: j.category || inferCategory(file.name),
+        ...await suggestItem(file,j,thumbBase64),
         style: j.style || "極簡",
         material: j.material || "未知",
-        fit: j.fit || "一般",
         thickness: j.thickness || 3,
         temp: j.temp || { min: 15, max: 25 },
-        colors: j.colors || { dominant: await sampleColor(thumbBase64).catch(()=>null)||"#888888", secondary: "#CCCCCC" },
         notes: j.notes || "",
-        confidence: j.confidence ?? 0.85,
+        confidence: j.confidence ?? 0,
         aiMeta: j._meta || null,
         location: location === "全部" ? "台北" : location
       };
 
       setAddOriginal(originalBase64);
-      setAddDraft({...newItem,season:j.season||"四季",sleeve:j.sleeve||"",
-        subcategory:inferType(newItem.name,newItem.category)?.subcategory||""});
+      setAddDraft({...newItem,season:j.season||"四季"});
       setAddStage("confirm");
       
     } catch (e) {
@@ -2962,23 +2966,18 @@ async function onPickFilesBatch(files) {
         const item = normalizeItem({
           id,
           image: thumbBase64,
-          name: j.name || f.name.replace(/\.[^.]+$/, "") || "未命名單品",
-          category: j.category || inferCategory(f.name),
+          ...await suggestItem(f,j,thumbBase64),
           style: j.style || "極簡",
           material: j.material || "未知",
-          fit: j.fit || "一般",
           thickness: Number(j.thickness || 3),
           temp: j.temp || { min: 15, max: 25 },
-          colors: j.colors || { dominant: await sampleColor(thumbBase64).catch(()=>null)||"#888888", secondary: "#CCCCCC" },
           notes: j.notes || "",
-          confidence: j.confidence ?? 0.85,
+          confidence: j.confidence ?? 0,
           aiMeta: j._meta || null,
           location: location === "全部" ? "台北" : location,
           createdAt: Date.now() + i,
           season: j.season || "四季",
           formality: j.formality || "休閒",
-          sleeve:j.sleeve||"",
-          subcategory:inferType(j.name||f.name,j.category||inferCategory(f.name))?.subcategory||""
         });
         batchCatalog = await saveCloset([...created,item,...closet],[{id,image:originalBase64}],batchCatalog);
         created.push(item);
@@ -3155,7 +3154,7 @@ return (
           <div style={{ marginTop: 12, ...styles.card }}>
             <div style={{ fontWeight: 750, marginBottom: 8 }}><ImagePlus size={32}/> 加入衣物照片</div>
             <div style={{ fontSize: 13, color: "rgba(0,0,0,0.65)", lineHeight: 1.5 }}>
-              {geminiKey ? "選擇照片後可同意 Gemini 辨識，或使用本機分類和取色。" : "上傳照片後可自行填寫名稱與分類。本機會依檔名建議分類，並從照片估算主色。"}
+              {geminiKey ? "可選用 Gemini 依照片自動命名及分類，或留在本機依檔名、輪廓與主色建議。" : "本機依檔名、輪廓與主色建議名稱及分類。要辨識紋路和扣飾，可在設定啟用 Gemini。"}
             </div>
             <div style={{ marginTop: 12 }}>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={styles.btnPrimary} disabled={loading || batchProgress?.running} onClick={() => fileRef.current?.click()}>選擇照片</button><button style={styles.btn} disabled={loading || batchProgress?.running} onClick={openBatchImport}>批量匯入（多張）</button></div>
@@ -3200,18 +3199,19 @@ return (
             {addDraft ? (
               <div style={{ flex: 1 }}>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <input style={{ ...styles.input, flex: 1 }} value={addDraft.name} onChange={(e) => setAddDraft({ ...addDraft, name: e.target.value })} aria-label="單品名稱" placeholder="單品名稱" />
+                  <input style={{ ...styles.input, flex: 1 }} value={addDraft.name} onChange={(e) => setAddDraft({ ...addDraft, ...rename(addDraft,e.target.value) })} aria-label="單品名稱" placeholder="單品名稱" />
                 </div>
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 8 }}>
                   <label className="color-input">主色<input type="color" value={/^#[a-f0-9]{6}$/i.test(addDraft.colors?.dominant)?addDraft.colors.dominant:"#888888"}
-                    onChange={e=>setAddDraft({...addDraft,colors:{...addDraft.colors,dominant:e.target.value}})}/></label>
+                    onChange={e=>setAddDraft({...addDraft,...applyFields(addDraft,{colors:{...addDraft.colors,dominant:e.target.value}})})}/></label>
                   <select style={{ ...styles.input, flex: 1 }} aria-label="存放地點" value={addDraft.location} onChange={(e) => setAddDraft({ ...addDraft, location: e.target.value })}>
                     {["台北", "新竹", ...customCities.filter((c) => !["台北","新竹"].includes(c))].map((x) => (
                       <option key={x} value={x}>{x}</option>
                     ))}
                   </select>
                 </div>
-                <ItemFields value={addDraft} change={patch=>setAddDraft(d=>({...d,...patch}))}/>
+                <small role="status">{addDraft.category==="待分類"?"看不出是哪一類，請輸入品名或選擇單品類型。":"已依品名與照片建議分類，可手動更改。"}</small>
+                <ItemFields value={addDraft} change={patch=>setAddDraft(d=>({...d,...applyFields(d,patch)}))}/>
                 <div style={{ marginTop: 8 }}>
                   <button style={{ ...styles.btnPrimary, width: "100%" }} onClick={confirmAdd} disabled={loading}>✓ 確認入庫</button>
                 </div>
@@ -3315,12 +3315,12 @@ return (
                 <input
                   style={{ ...styles.input, width: "100%" }}
                   value={editDraft.name}
-                  onChange={(e) => setEditDraft({ ...editDraft, name: e.target.value })}
+                  onChange={(e) => setEditDraft({ ...editDraft, ...rename(editDraft,e.target.value) })}
                   placeholder="單品名稱"
                 />
               </div>
 
-              <ItemFields value={editDraft} change={patch=>setEditDraft(d=>({...d,...patch}))}/>
+              <ItemFields value={editDraft} change={patch=>setEditDraft(d=>({...d,...applyFields(d,patch)}))}/>
               <div>
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 650, marginBottom: 4, color: "rgba(0,0,0,0.68)" }}>地點</div>
@@ -3419,7 +3419,7 @@ return (
 function normalizeItem(item) {
   const it = item || {};
   const colors = (it.colors && typeof it.colors === "object") ? it.colors : {};
-  const allowedCats = ["洋裝","上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品", "內搭"];
+  const allowedCats = ["待分類","洋裝","上衣", "下著", "鞋子", "外套", "包包", "配件", "內著", "帽子", "飾品", "內搭"];
   const rawCat = it.category==="下身單品"?"下著":String(it.category || "上衣").trim();
   const normalizedCategory = allowedCats.includes(rawCat)
     ? rawCat
@@ -3460,7 +3460,7 @@ function normalizeItem(item) {
     season: Array.isArray(it.season)?it.season.join("、"):String(it.season||"四季"),
     formality: it.formality || "休閒",
     typeCleared:!!it.typeCleared,
-    subcategory: String(it.subcategory || ""),
+    subcategory: canonicalType(String(it.subcategory || "")),
     createdAt: Number.isFinite(Number(it.createdAt)) ? Number(it.createdAt) : Date.now(),
   };
 }

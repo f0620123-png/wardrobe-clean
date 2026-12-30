@@ -79,7 +79,7 @@ export function modelBox(item, male) {
   if (/帽|髮飾/.test(name)) return { x, y: 2, width: 12, height: 8, z: 6 };
   if (/眼鏡/.test(name))
     return { x, y: male ? 10 : 11.4, width: 8, height: 2.7, z: 6 };
-  if (/腰帶/.test(name)) return { x, y: 41, width: 16, height: 3, z: 6 };
+  if (/腰帶|皮帶|褲帶/.test(name)) return { x, y: 41, width: 16, height: 3, z: 6 };
   if (item.category === "包包" && !/手提|手拿|腰包/.test(name))
     return {
       x: x + (male ? 9.6 : 8.9),

@@ -1,25 +1,10 @@
 import ItemFields from "./ItemFields";
-import {inferType} from "../lib/types";
+import {identify,rename,applyFields,silhouette} from "../lib/naming";
 import {storageError} from "../db";
 import QuickCut from "./QuickCut";
 import React, { useRef, useState, useEffect } from "react";
 import { selectRegion } from "../lib/selection";
 import { mask } from "../lib/cutout";
-
-export function inferCategory(name) {
-  const match=inferType(name);
-  if(match)return match.category;
-  const rules = [
-    [/洋裝|連身裙|dress/i,"洋裝"],
-    [/外套|大衣|夾克|風衣|jacket|coat/i, "外套"],
-    [/褲|裙|jeans|skirt|pants/i, "下著"],
-    [/鞋|靴|shoe|boot/i, "鞋子"],
-    [/包|bag/i, "包包"],
-    [/帽|hat/i, "帽子"],
-    [/項鍊|耳環|手環/, "飾品"],
-  ];
-  return rules.find(([match]) => match.test(name))?.[1] || "上衣";
-}
 
 // Group similar colors and average the largest cluster, ignoring transparency.
 export function dominant(pixels) {
@@ -49,20 +34,26 @@ export function dominant(pixels) {
 }
 
 export async function sampleColor(url) {
+  return (await sampleItem(url)).dominant;
+}
+
+export async function sampleItem(url) {
   const img = new Image();
   img.src = url;
   await img.decode();
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 100;
+  const scale = 160 / Math.max(img.naturalWidth, img.naturalHeight);
+  const w = (canvas.width = Math.max(1, Math.round(img.naturalWidth * scale)));
+  const h = (canvas.height = Math.max(1, Math.round(img.naturalHeight * scale)));
   const ctx = canvas.getContext("2d");
-  ctx.drawImage(img, 0, 0, 100, 100);
-  const pixels = ctx.getImageData(0, 0, 100, 100).data;
+  ctx.drawImage(img, 0, 0, w, h);
+  const pixels = ctx.getImageData(0, 0, w, h).data;
   try {
-    mask(pixels, 100, 100, 32);
+    const box=mask(pixels, w, h, 32);
+    return {dominant:dominant(pixels),shape:silhouette(pixels,w,box)};
   } catch {
-    return dominant(ctx.getImageData(25, 25, 50, 50).data);
+    return {dominant:dominant(ctx.getImageData(w/4, h/4, Math.max(1,w/2), Math.max(1,h/2)).data)};
   }
-  return dominant(pixels);
 }
 
 function previewMask(img, canvas, points, strength) {
@@ -187,13 +178,12 @@ export default function CutoutDesk({ save, back, onBusy }) {
     reader.readAsDataURL(file);
   }
   function appendPiece(piece) {
-    const category = inferCategory(name);
+    const suggestion = identify(pieces.length?"":name,{},piece.dominant);
     setPieces([
       ...pieces,
       {
         ...piece,
-        category,subcategory:inferType(name)?.subcategory||"",season:"四季",fit:"一般",thickness:3,
-        name: pieces.length ? category + " " + (pieces.length + 1) : name,
+        ...suggestion,season:"四季",thickness:3,
         style: "休閒",
       },
     ]);
@@ -217,7 +207,7 @@ export default function CutoutDesk({ save, back, onBusy }) {
     }
   }
   function change(i, patch) {
-    setPieces(pieces.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+    setPieces(pieces.map((p, j) => (j === i ? { ...p, ...applyFields(p,patch) } : p)));
   }
   async function confirm() {
     setBusy(true);
@@ -449,7 +439,7 @@ export default function CutoutDesk({ save, back, onBusy }) {
               <input
                 aria-label="品名"
                 value={p.name}
-                onChange={(e) => change(i, { name: e.target.value })}
+                onChange={(e) => change(i, rename(p,e.target.value))}
               />
               <label>
                 主色

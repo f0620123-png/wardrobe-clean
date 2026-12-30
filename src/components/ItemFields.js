@@ -6,7 +6,7 @@ import {
   categories,
   legacy,
   label,
-  clean,
+  searchText,
   thicknessLabels,
   seasons,
   detailsOf,
@@ -25,7 +25,7 @@ export function TypePicker({ value, onChange, filter = false }) {
         .map((c) => [
           c,
           groups[c].filter((type) =>
-            clean(label(c) + type).includes(clean(query)),
+            searchText(label(c) + type).includes(searchText(query)),
           ),
         ])
         .filter(([, types]) => types.length);
@@ -151,7 +151,7 @@ export default function ItemFields({ value, change }) {
       patch.category,
     );
     const sleeve =
-      patch.subcategory === "長袖T恤" ? "長袖" : sleeved ? value.sleeve : "";
+      patch.subcategory === "短袖" ? "短袖" : patch.subcategory === "長袖T恤" ? "長袖" : sleeved ? value.sleeve : "";
     change({ ...patch, typeCleared: !patch.subcategory, warmth: "", sleeve });
   }
   function toggle(s) {

@@ -158,7 +158,7 @@ export function placement(item, body, aspect, angle) {
         return box(s.x, s.y - t * 0.73, w * 0.75, t * 0.34, 6);
       if (/眼鏡/.test(name))
         return box(s.x, s.y - t * 0.47, w * 0.53, t * 0.13, 6);
-      if (/腰帶/.test(name))
+      if (/腰帶|皮帶|褲帶/.test(name))
         return box(h.x, h.y - t * 0.23, w * 1.04, t * 0.14, 6);
       return box(s.x, s.y - t * 0.14, w * 0.65, t * 0.41, 6);
     default:

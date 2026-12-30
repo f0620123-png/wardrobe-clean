@@ -1,0 +1,86 @@
+.style-studio,
+.fit-review {
+  margin: 14px 0;
+  color: #39302a;
+  font-size: 14px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.style-studio {
+  padding: 16px 18px 8px;
+  background: #fff;
+  border-radius: 22px;
+  border: 1px solid #e9e3dc;
+}
+.style-studio h3 {
+  font-size: 17px;
+  margin: 0 0 6px;
+}
+.style-studio details + details {
+  border-top: 1px solid #ede6df;
+}
+.style-studio summary {
+  cursor: pointer;
+  padding: 13px 0;
+  font-weight: 650;
+}
+.style-studio label {
+  display: block;
+  margin: 10px 0;
+}
+.style-studio input,
+.style-studio select {
+  display: block;
+  margin-top: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  font-size: 16px;
+  border-radius: 12px;
+  padding: 10px;
+  border: 1px solid #ddd4ce;
+  background: #fff;
+  color: inherit;
+}
+.style-swatches {
+  display: flex;
+  gap: 6px;
+  text-align: center;
+  font-size: 13px;
+}
+.style-swatches span {
+  flex: 1;
+}
+.style-swatches i {
+  display: block;
+  height: 38px;
+  margin: 10px 0 4px;
+  border-radius: 10px;
+}
+.fit-review {
+  padding: 14px;
+  background: #f7f2ed;
+  border-radius: 18px;
+}
+.fit-review div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.fit-review button {
+  border: 1px solid #d8c7bb;
+  border-radius: 24px;
+  padding: 10px 12px;
+  background: white;
+  color: #78513e;
+  cursor: pointer;
+}
+.fit-review p,
+.style-studio p {
+  font-size: 14px;
+  margin: 8px 0;
+}
+.fit-review small,
+.style-studio small {
+  color: #695b52;
+}

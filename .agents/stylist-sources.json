@@ -1,0 +1,52 @@
+{
+  "ai-stylist": {
+    "source": "https://github.com/foorttesst-oss/ai-stylist-skill/tree/0b2ae17a04f205b1609d72a16a14c7d3d4bf3577",
+    "license": "MIT stated in README",
+    "module": "aiStylist",
+    "sha256": {
+      "SKILL.md": "d394c936c35c40fd3067e1fa303c05786b73f21ee60ebd343c4bea58266c7160"
+    }
+  },
+  "fashion": {
+    "source": "https://github.com/googlarz/fashion-skill/tree/da3224bba51dfb7e14e30f1e147865d5476cd4a6",
+    "license": "CC BY 4.0 per LICENSE, Dawid Piaskowski (googlarz)",
+    "module": "fashion",
+    "sha256": {
+      "SKILL.md": "9b3125040e0b92a99e6f644388dcfcf2b599b28094a0c067f31155367cb4f070"
+    }
+  },
+  "clothy": {
+    "source": "https://github.com/zironglv/clothy/tree/4d6c0ce12cbb4a56599badb651735a74a917cb46",
+    "license": "MIT, OpenClaw Community - Clothy",
+    "module": "clothy",
+    "sha256": {
+      "SKILL.md": "ea903b44a774c0b343fc212da88e5b4318fdbeb05db1d45389bf0b8ccc0b270c"
+    }
+  },
+  "wardrobe-skills": {
+    "source": "https://github.com/jrockway/wardrobe-skills/tree/c2f6d32e82656746e7d12d58276976f796568c10",
+    "license": "Apache-2.0",
+    "module": "wardrobeSkills",
+    "sha256": {
+      "skills/color-profile/SKILL.md": "713fec599495ed1ec65ef5f7e4f11befc0e5ac1ea166334cefcea79938487b1b",
+      "skills/wardrobe-inventory/SKILL.md": "06fd2cffc8e83e5247a0aaf396c7e1e70f74d568b80f2b0ed7ce233d71341002",
+      "skills/would-this-suit-me/SKILL.md": "cdd747d64dd08efde1a53de2aa79f83f2d0969d9961616fc9332fa921a2242fd"
+    }
+  },
+  "what-to-wear-today": {
+    "source": "https://github.com/freyasusu/wardrobe-stylist/tree/74bc0b13118355c0425ebbde818ba8e08969b24b",
+    "license": "MIT stated in README",
+    "module": "today",
+    "sha256": {
+      "SKILL.md": "49d2dfa3cc59018e4fbf7e203e15b1402124bb11f495581bc09282c1c1519912"
+    }
+  },
+  "fashion-stylist": {
+    "source": "https://github.com/stefanoseni/fashion-stylist-codex/tree/8b453faef1205620a5cef2aa8ee2ff298b12010e",
+    "license": "No license found; independent implementation only",
+    "module": "fashionStylist",
+    "sha256": {
+      "SKILL.md": "8cb9ed07249cce7666af9eaa306493e64d9b5f90c34e6726f11ddd7a8f29dc17"
+    }
+  }
+}

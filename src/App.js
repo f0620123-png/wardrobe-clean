@@ -1,3 +1,5 @@
+import {Studio as StyleTools,Review} from "./stylist/Studio";
+import {recommend} from "./stylist/today";
 import ItemFields from "./components/ItemFields";
 import {identify,rename,applyFields} from "./lib/naming";
 import {canonicalType,taxonomy} from "./lib/types";
@@ -505,6 +507,8 @@ function Wardrobe({initial}) {
   const [mixOccasion, setMixOccasion] = useState("日常");
   const [mixTempC, setMixTempC] = useState("");
 
+  const [styPrefs,setStyPrefs]=useState(()=>loadJson("wg_local_style_v1",{}));
+  const [styTurn,setStyTurn]=useState(0);
   const [styOccasion, setStyOccasion] = useState("日常");
   const [styStyle, setStyStyle] = useState("極簡");
 
@@ -567,6 +571,8 @@ function Wardrobe({initial}) {
   useEffect(() => { persistWithQuotaGuard(K.FAVORITES, favorites); }, [favorites]);
   useEffect(() => { persistWithQuotaGuard(K.NOTES, notes); }, [notes]);
   useEffect(() => { persistWithQuotaGuard(K.TIMELINE, timeline); }, [timeline]);
+  useEffect(()=>{persistWithQuotaGuard("wg_local_style_v1",styPrefs);},[styPrefs]);
+  useEffect(()=>{setStyTurn(0);},[styOccasion,styStyle,styWeatherMode,styPrefs,location]);
   useEffect(() => { persistWithQuotaGuard(K.PROFILE, profile); }, [profile]);
   useEffect(() => { persistWithQuotaGuard(K.CUSTOM_CITIES, customCities); }, [customCities]);
   useEffect(() => { persistWithQuotaGuard(K.STYLE_MEMORY, { updatedAt: Date.now(), styleMemory }); }, [styleMemory]);
@@ -2369,16 +2375,16 @@ function Wardrobe({initial}) {
     );
   }
 
-  function StylistPage() {
+  function renderStylistPage() {
     const conditions=styWeather;
     const cold=isCold(conditions);
     const hot=isHot(conditions);
     const missing=missingLayers(styPool,conditions);
     const unknown=closetFiltered.filter(item=>thermalFit(item,conditions)==="unknown");
-    const suggested=[!cold&&!hot&&!styPool.some(x=>x.category==="上衣")?"洋裝":"上衣","下著","鞋子","外套","包包"].map(category=>{
-      const score=item=>scoreCandidateForSlot(item,{categories:[category]},{weather:conditions,occasion:styOccasion,recentIds:recentWornIds})+(item.style===styStyle?6:0);
-      return styPool.filter(item=>item.category===category).sort((a,b)=>score(b)-score(a))[0];
-    }).filter(Boolean).filter((x,_,all)=>x.category!=="下著"||!all.some(it=>it?.category==="洋裝"));
+    const look=recommend(styPool,{weather:conditions,occasion:styOccasion,style:styStyle,
+      profile,prefs:styPrefs,turn:styTurn,day:new Date().getDate()+(styWeatherMode==="next"?1:0),
+      base:item=>scoreCandidateForSlot(item,{categories:[item.category]},{weather:conditions,occasion:styOccasion,recentIds:recentWornIds})});
+    const suggested=look.items;
     async function mark(item,warmth) {
       setLoading(true);
       try {await saveCloset(closet.map(row=>row.id===item.id ? {...row,warmth} : row));}
@@ -2405,6 +2411,7 @@ function Wardrobe({initial}) {
           {!missing.length && <>
             <OutfitCollage items={suggested} onZoom={handleViewFullImage}/>
             <p>{suggested.map(itemLabel).join(" ＋ ")}</p>
+            <Review look={look} change={()=>setStyTurn(t=>t+1)}/>
             <button className="solid" onClick={()=>startMixFromCloset(suggested)}>用這套試穿</button>
           </>}
           {unknown.length>0 && <details open={!!missing.length}>
@@ -2419,6 +2426,7 @@ function Wardrobe({initial}) {
           </details>}
         </section>}
 
+        <StyleTools prefs={styPrefs} update={setStyPrefs} profile={profile} pool={styPool} recent={recentWornIds} look={look}/>
         <div style={{ marginTop: 10, ...styles.card }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
             <div style={{ fontWeight: 750 }}>場景與偏好</div>
@@ -2451,7 +2459,7 @@ function Wardrobe({initial}) {
               {tempDropAlert ? <div style={{ marginTop: 6, fontSize: 12, color: "#b54708" }}>{tempDropAlert}</div> : null}
             </div>
             <button style={{ ...styles.btnPrimary, width: "100%", fontSize: 16, padding: "14px 16px" }} onClick={runStylist} disabled={loading || !!missing.length}>
-              {missing.length ? "適合的單品不足" : loading ? "AI 搭配中…" : "幫我搭配"}
+              {missing.length ? "適合的單品不足" : loading ? "AI 搭配中…" : "用 Gemini 搭配"}
             </button>
           </div>
 </div>
@@ -3245,7 +3253,7 @@ return (
           }}
           onReturn={()=>{setFlatMode(false);setTrySubject({model:"spin",person:""});setTryLook(null);setTab("mix");}}/>}
         {tab === "mix" && renderMix()}
-        {tab === "stylist" && <StylistPage />}
+        {tab === "stylist" && renderStylistPage()}
         {tab === "hub" && <HubPage />}
         {tab === "settings" && SettingsPage()}
       </div>

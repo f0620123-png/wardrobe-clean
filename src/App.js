@@ -2014,11 +2014,13 @@ function Wardrobe({initial}) {
     });
     setEditOpen(true);
     if(item.category==="待分類" && !item.typeCleared){
+      setEditDraft(d=>({...d,recognizing:true}));
       loadFullImage(item.id).catch(()=>null)
         .then(url=>sampleItem(url||item.image))
         .then(sample=>setEditDraft(d=>d?.id===item.id && !d.photo && d.name===item.name
           ? refreshSuggestion(d,sample) : d))
-        .catch(()=>{}); // Original fields remain editable if a legacy image cannot be read.
+        .catch(()=>{}) // Keep the draft editable if the old photo cannot be read.
+        .finally(()=>setEditDraft(d=>d?.id===item.id?{...d,recognizing:false}:d));
     }
   }
 
@@ -3161,7 +3163,7 @@ return (
             {batchProgress.localCount > 0 && (
               <p role="status" style={{fontSize:13,lineHeight:1.6}}>
                 {batchProgress.aiUnavailable ? "AI 辨識未完成，已改用本機匯入。" : ""}
-                {batchProgress.localCount} 件已依檔名分類並取色，請確認品名與分類。
+                {batchProgress.localCount} 件已在本機分析照片與檔名，請確認品名與分類。
               </p>
             )}
             {!!batchProgress.firstError && (
@@ -3237,7 +3239,7 @@ return (
             ) : loading ? (
               <div style={{ flex: 1, paddingTop: 10 }}>
                 <div style={{ fontWeight: 750, fontSize: 16 }}>{addStage === "compress" ? "圖片處理中..." : "AI 智能分析中..."}</div>
-                <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)", marginTop: 4 }}>請稍候，Genie 正在辨識材質與顏色</div>
+                <div style={{ fontSize: 13, color: "rgba(0,0,0,0.55)", marginTop: 4 }}>正在辨識衣物種類與主色，首次載入本機模型需要一些時間。</div>
               </div>
             ) : null}
           </div>
@@ -3314,6 +3316,7 @@ return (
             <div style={{ display: "grid", gap: 10 }}>
               <label className="color-input">單品主色<input type="color" value={/^#[a-f0-9]{6}$/i.test(editDraft.color)?editDraft.color:"#888888"}
                 onChange={e=>setEditDraft({...editDraft,color:e.target.value})}/></label>
+              {editDraft.recognizing && <small role="status">正在本機重新辨識照片…</small>}
               <img className="photo-check" alt="單品預覽" src={editDraft.photo || getItemById(editDraft.id)?.image}/>
               <QuickCut disabled={loading} onBusy={setLoading} source={originalPhoto}
                 onApply={({image})=>useProcessedPhoto(image,true)}/>
@@ -3380,7 +3383,7 @@ return (
                 </div>
               </div>
 
-              <button style={{ ...styles.btnPrimary, width: "100%" }} disabled={loading} onClick={saveEditItem}>
+              <button style={{ ...styles.btnPrimary, width: "100%" }} disabled={loading||editDraft.recognizing} onClick={saveEditItem}>
                 ✓ 儲存修改
               </button>
             </div>

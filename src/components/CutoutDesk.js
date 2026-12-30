@@ -1,5 +1,7 @@
 import ItemFields from "./ItemFields";
 import {identify,rename,applyFields} from "../lib/naming";
+import {combineType,longSleeves} from "../lib/garmentShape";
+import {predictProduct} from "../lib/productVision";
 import {photoType} from "../lib/photoType";
 import {storageError} from "../db";
 import QuickCut from "./QuickCut";
@@ -45,14 +47,21 @@ export async function sampleItem(url) {
   const ctx = canvas.getContext("2d");
   ctx.drawImage(img, 0, 0, w, h);
   const pixels = ctx.getImageData(0, 0, w, h).data;
+  const original=pixels.slice();
+  let color,cut="",shape=null;
   try {
-    const original=pixels.slice();
     const box=mask(pixels, w, h, 32);
-    const color=dominant(pixels);
-    return {dominant:color,shape:photoType(pixels,w,box,color,original)};
+    color=dominant(pixels);
+    cut=photoType(pixels,w,box,color,original);
+    shape=longSleeves(pixels,w,box);
   } catch {
-    return {dominant:dominant(ctx.getImageData(w/4, h/4, Math.max(1,w/2), Math.max(1,h/2)).data)};
+    color=dominant(ctx.getImageData(w/4,h/4,Math.max(1,w/2),Math.max(1,h/2)).data);
   }
+  if(cut==="皮帶"||cut.endsWith("短袖 T 恤")||(shape?.hooded&&shape.placket)){
+    return {dominant:color,shape:combineType(cut,shape)};
+  }
+  const ranked=await predictProduct(canvas).catch(()=>[]);
+  return {dominant:color,shape:combineType(cut,shape,ranked)};
 }
 
 function previewMask(img, canvas, points, strength) {

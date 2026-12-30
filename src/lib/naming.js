@@ -53,6 +53,7 @@ const shades = {
   海軍藍色: "1c3154",
   藍色: "366eac",
   淺藍色: "aecde7",
+  淺藍灰色: "b7c0cf",
   紫色: "8561a1",
 };
 export function colorWord(hex) {
@@ -60,6 +61,7 @@ export function colorWord(hex) {
   const rgb = (s) => s.match(/../g).map((v) => parseInt(v, 16));
   const target = rgb(hex.slice(1));
   const [r, g, b] = target;
+  if(r>=145 && r<220 && g>=r && b-g>=4 && b-r>=10 && b-r<=35) return "淺藍灰色";
   if (b >= 32 && b <= 65 && b - r >= 17 && b - g >= 9 && g >= r)
     return "深海軍藍";
   let best = "",

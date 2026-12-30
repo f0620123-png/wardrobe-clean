@@ -7,3 +7,12 @@ ONNX Runtime Web 1.20.1 https://github.com/microsoft/onnxruntime (MIT)
 Google MediaPipe Tasks Vision 0.10.32 and Pose Landmarker Lite (Apache-2.0)
 https://github.com/google-ai-edge/mediapipe
 https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task
+
+Wardrobe v2: MobileNetV3 Small (timm, Ross Wightman and contributors, Apache-2.0,
+license text in LICENSE-U2Net.txt). Source https://huggingface.co/timm/mobilenetv3_small_100.lamb_in1k
+ONNX conversion https://huggingface.co/onnx-community/mobilenetv3_small_100.lamb_in1k/tree/b1a19675d33130739e56503b5bfd6534a0f9e01d
+Changes: replaced the ImageNet head with normalized pooled features and a
+class-balanced garment classifier. See scripts/train-vision.py.
+Training data: Fashion Product Images (Small), Param Aggarwal, via
+https://huggingface.co/datasets/ashraq/fashion-product-images-small/tree/3859c76db2f6f3d3b9a3863345e3ccdbff75879d/data
+Only the first parquet shard is used for training. No photos distributed.

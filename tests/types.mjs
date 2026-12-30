@@ -5,7 +5,7 @@ import {thermalFit} from "../src/lib/warmth.js";
 
 test("every type maps to one category, preferring the most specific match",()=>{
   const all=Object.values(groups).flat();
-  assert.equal(new Set(all).size,179);
+  assert.equal(new Set(all).size,181);
   for(const [category,types] of Object.entries(groups)) {
     for(const subcategory of types){
       assert.deepEqual(inferType(subcategory),{category,subcategory});

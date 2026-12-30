@@ -1,5 +1,6 @@
 import ItemFields from "./ItemFields";
-import {identify,rename,applyFields,silhouette} from "../lib/naming";
+import {identify,rename,applyFields} from "../lib/naming";
+import {photoType} from "../lib/photoType";
 import {storageError} from "../db";
 import QuickCut from "./QuickCut";
 import React, { useRef, useState, useEffect } from "react";
@@ -33,24 +34,22 @@ export function dominant(pixels) {
     : null;
 }
 
-export async function sampleColor(url) {
-  return (await sampleItem(url)).dominant;
-}
-
 export async function sampleItem(url) {
   const img = new Image();
   img.src = url;
   await img.decode();
   const canvas = document.createElement("canvas");
-  const scale = 160 / Math.max(img.naturalWidth, img.naturalHeight);
+  const scale = Math.min(1, 320 / Math.max(img.naturalWidth, img.naturalHeight));
   const w = (canvas.width = Math.max(1, Math.round(img.naturalWidth * scale)));
   const h = (canvas.height = Math.max(1, Math.round(img.naturalHeight * scale)));
   const ctx = canvas.getContext("2d");
   ctx.drawImage(img, 0, 0, w, h);
   const pixels = ctx.getImageData(0, 0, w, h).data;
   try {
+    const original=pixels.slice();
     const box=mask(pixels, w, h, 32);
-    return {dominant:dominant(pixels),shape:silhouette(pixels,w,box)};
+    const color=dominant(pixels);
+    return {dominant:color,shape:photoType(pixels,w,box,color,original)};
   } catch {
     return {dominant:dominant(ctx.getImageData(w/4, h/4, Math.max(1,w/2), Math.max(1,h/2)).data)};
   }
@@ -177,12 +176,14 @@ export default function CutoutDesk({ save, back, onBusy }) {
     reader.onerror = () => setError("讀取失敗，請重選照片。");
     reader.readAsDataURL(file);
   }
-  function appendPiece(piece) {
-    const suggestion = identify(pieces.length?"":name,{},piece.dominant);
+  async function appendPiece(piece) {
+    const sample=await sampleItem(piece.image);
+    const color=sample.dominant||piece.dominant||"#888888";
+    const suggestion = identify(pieces.length?"":name,{},color,sample.shape);
     setPieces([
       ...pieces,
       {
-        ...piece,
+        ...piece,dominant:color,
         ...suggestion,season:"四季",thickness:3,
         style: "休閒",
       },
@@ -194,14 +195,14 @@ export default function CutoutDesk({ save, back, onBusy }) {
     );
     setError("");
   }
-  function add() {
+  async function add() {
     try {
       const piece = extract(
         photo.current,
         points,
         manual ? null : overlay.current,
       );
-      appendPiece(piece);
+      await appendPiece(piece);
     } catch (e) {
       setError(e.message);
     }
@@ -253,7 +254,6 @@ export default function CutoutDesk({ save, back, onBusy }) {
                   image,
                   size,
                   processed: soften ? "已修邊、淡化皺摺" : "已修邊",
-                  dominant: (await sampleColor(image)) || "#888888",
                 })
               }
             />

@@ -152,7 +152,7 @@ export default function ItemFields({ value, change }) {
     );
     const sleeve =
       patch.subcategory === "短袖" ? "短袖" : patch.subcategory === "長袖T恤" ? "長袖" : sleeved ? value.sleeve : "";
-    change({ ...patch, typeCleared: !patch.subcategory, warmth: "", sleeve });
+    change({ ...patch, manualCategory:true, typeCleared: !patch.subcategory, warmth: "", sleeve });
   }
   function toggle(s) {
     const next =

@@ -1,13 +1,13 @@
 import {Studio as StyleTools,Review} from "./stylist/Studio";
 import {recommend} from "./stylist/today";
 import ItemFields from "./components/ItemFields";
-import {identify,rename,applyFields} from "./lib/naming";
+import {identify,rename,applyFields,refreshSuggestion} from "./lib/naming";
 import {canonicalType,taxonomy} from "./lib/types";
 import {temperature,isCold,isHot,lightLayers,layers,itemLabel,thermalFit,missingLayers,validOutfit} from "./lib/warmth";
 import FlatLay from "./components/FlatLay";
 import TryOn,{SavedLook} from "./components/TryOn";
 import QuickCut from "./components/QuickCut";
-import CutoutDesk,{sampleItem,sampleColor} from "./components/CutoutDesk";
+import CutoutDesk,{sampleItem} from "./components/CutoutDesk";
 import WearReview from "./components/WearReview";
 import {readCatalog,commitCatalog,storageError} from "./db";
 import { Collection, Statistics, OutfitCollage, SampleLooks } from "./components/Collection";
@@ -914,13 +914,7 @@ function Wardrobe({initial}) {
         if (!photo) throw new Error("沒有收到處理後的照片。");
         await compressImage(photo, 180, .5);
         const reconstruction = mode === "flatLay" ? "平鋪重建" : "幽靈模特";
-        if (editing) {
-          setEditDraft(d => ({...d, photo, reconstruction}));
-        } else {
-          setGeneratedMode(reconstruction);
-          setGhostImage(photo);
-          setUseGhostImage(true);
-        }
+        await useProcessedPhoto(photo,editing,reconstruction);
       } catch (error) {
         const message = error.message || "照片處理失敗，請稍後重試。";
         if (editing) setEditDraft(d => ({...d, generationError:message}));
@@ -946,8 +940,21 @@ function Wardrobe({initial}) {
     );
   }
 
-  async function suggestItem(file,ai,thumb){
-    const sample=await sampleItem(thumb).catch(()=>({}));
+  async function useProcessedPhoto(image,editing=false,reconstruction=""){
+    const sample=await sampleItem(image).catch(()=>({}));
+    if(editing){
+      setEditDraft(d=>d&&({...refreshSuggestion(d,sample),photo:image,reconstruction,generationError:""}));
+    }else{
+      setAddDraft(d=>refreshSuggestion(d,sample));
+      setGeneratedMode(reconstruction);
+      setGhostImage(image);
+      setUseGhostImage(true);
+      setGhostError("");
+    }
+  }
+
+  async function suggestItem(file,ai,source){
+    const sample=await sampleItem(source).catch(()=>({}));
     const dominant=/^#[0-9a-f]{6}$/i.test(ai.colors?.dominant)?ai.colors.dominant:sample.dominant||"#888888";
     return {...identify(file.name,ai,dominant,sample.shape),
       colors:{dominant,secondary:ai.colors?.secondary||"#CCCCCC"}};
@@ -991,7 +998,7 @@ function Wardrobe({initial}) {
       const newItem = {
         id: uid(),
         image: thumbBase64, 
-        ...await suggestItem(file,j,thumbBase64),
+        ...await suggestItem(file,j,originalBase64),
         style: j.style || "極簡",
         material: j.material || "未知",
         thickness: j.thickness || 3,
@@ -2006,6 +2013,13 @@ function Wardrobe({initial}) {
       tempMax: Number(item?.temp?.max ?? 28),
     });
     setEditOpen(true);
+    if(item.category==="待分類" && !item.typeCleared){
+      loadFullImage(item.id).catch(()=>null)
+        .then(url=>sampleItem(url||item.image))
+        .then(sample=>setEditDraft(d=>d?.id===item.id && !d.photo && d.name===item.name
+          ? refreshSuggestion(d,sample) : d))
+        .catch(()=>{}); // Original fields remain editable if a legacy image cannot be read.
+    }
   }
 
   async function originalPhoto(){
@@ -2974,7 +2988,7 @@ async function onPickFilesBatch(files) {
         const item = normalizeItem({
           id,
           image: thumbBase64,
-          ...await suggestItem(f,j,thumbBase64),
+          ...await suggestItem(f,j,originalBase64),
           style: j.style || "極簡",
           material: j.material || "未知",
           thickness: Number(j.thickness || 3),
@@ -3162,7 +3176,7 @@ return (
           <div style={{ marginTop: 12, ...styles.card }}>
             <div style={{ fontWeight: 750, marginBottom: 8 }}><ImagePlus size={32}/> 加入衣物照片</div>
             <div style={{ fontSize: 13, color: "rgba(0,0,0,0.65)", lineHeight: 1.5 }}>
-              {geminiKey ? "可選用 Gemini 依照片自動命名及分類，或留在本機依檔名、輪廓與主色建議。" : "本機依檔名、輪廓與主色建議名稱及分類。要辨識紋路和扣飾，可在設定啟用 Gemini。"}
+              {geminiKey ? "可選用 Gemini 依照片自動命名及分類，或留在本機依照片、檔名與主色建議。" : "本機依照片、檔名與主色建議名稱及分類。要辨識更多細節，可在設定啟用 Gemini。"}
             </div>
             <div style={{ marginTop: 12 }}>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button style={styles.btnPrimary} disabled={loading || batchProgress?.running} onClick={() => fileRef.current?.click()}>選擇照片</button><button style={styles.btn} disabled={loading || batchProgress?.running} onClick={openBatchImport}>批量匯入（多張）</button></div>
@@ -3173,13 +3187,9 @@ return (
         {addDraft && (
           <section className="ghost-photo" aria-label="衣物照片處理">
             <QuickCut disabled={loading} onBusy={setLoading} source={()=>addOriginal}
-              onApply={async ({image})=>{
-                const color=await sampleColor(image);
-                if(color)setAddDraft(d=>({...d,colors:{...d.colors,dominant:color}}));
-                setGeneratedMode("");setGhostImage(image);setUseGhostImage(true);setGhostError("");
-              }}/>
+              onApply={({image})=>useProcessedPhoto(image)}/>
             <RemoveBackground key={addDraft.id} disabled={loading} source={()=>addOriginal}
-              onApply={url=>{setGeneratedMode("");setGhostImage(url);setUseGhostImage(true);setGhostError("");}}/>
+              onApply={url=>useProcessedPhoto(url)}/>
             {ghostImage ? (
               <div className="ghost-photo-options" role="group" aria-label="選擇入庫照片">
                 {[
@@ -3218,7 +3228,7 @@ return (
                     ))}
                   </select>
                 </div>
-                <small role="status">{addDraft.category==="待分類"?"看不出是哪一類，請輸入品名或選擇單品類型。":"已依品名與照片建議分類，可手動更改。"}</small>
+                <small role="status">{addDraft.category==="待分類"?"尚未辨識成功。試試「一鍵摳圖」，去背後會重新命名及分類。":"已依品名與照片建議分類，可手動更改。"}</small>
                 <ItemFields value={addDraft} change={patch=>setAddDraft(d=>({...d,...applyFields(d,patch)}))}/>
                 <div style={{ marginTop: 8 }}>
                   <button style={{ ...styles.btnPrimary, width: "100%" }} onClick={confirmAdd} disabled={loading}>✓ 確認入庫</button>
@@ -3306,13 +3316,10 @@ return (
                 onChange={e=>setEditDraft({...editDraft,color:e.target.value})}/></label>
               <img className="photo-check" alt="單品預覽" src={editDraft.photo || getItemById(editDraft.id)?.image}/>
               <QuickCut disabled={loading} onBusy={setLoading} source={originalPhoto}
-                onApply={async ({image})=>{
-                  const color=await sampleColor(image);
-                  setEditDraft(d=>d&&({...d,reconstruction:"",generationError:"",photo:image,color:color||d.color}));
-                }}/>
+                onApply={({image})=>useProcessedPhoto(image,true)}/>
               {reconstructionControls(true)}
               <RemoveBackground disabled={loading} source={originalPhoto}
-                onApply={photo=>setEditDraft(d=>d && {...d,photo,reconstruction:"",generationError:""})}/>
+                onApply={photo=>useProcessedPhoto(photo,true)}/>
               {(editDraft.photo || getItemById(editDraft.id)?.hasOriginalPhoto) &&
                 <button disabled={loading} style={styles.btnGhost} onClick={async()=>{
                   try { const photo=await originalPhoto(); setEditDraft(d=>d && {...d,photo,reconstruction:"",generationError:""}); }

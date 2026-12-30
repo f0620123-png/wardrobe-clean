@@ -8,7 +8,7 @@ export function RemoveBackground({source,onApply,disabled}) {
   async function apply(){
     setBusy(true);
     setError("");
-    try { onApply(await cutout(await source(),strength)); }
+    try { await onApply(await cutout(await source(),strength)); }
     catch(e){setError(e.message || "無法讀取照片");}
     finally {setBusy(false);}
   }

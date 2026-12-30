@@ -3,7 +3,7 @@ import { inferType, searchText, categories, legacy, parent } from "./types.js";
 const broad = [
   [/洋裝|連身裙|dress/, "洋裝"],
   [/外套|大衣|夾克|風衣|jacket|coat/, "外套"],
-  [/褲|裙|jeans|skirt|pants/, "下著"],
+  [/下著|褲|裙|jeans|skirt|pants/, "下著"],
   [/鞋|靴|shoe|boot/, "鞋子"],
   [/包|bag/, "包包"],
   [/帽|hat/, "帽子"],
@@ -59,6 +59,9 @@ export function colorWord(hex) {
   if (!/^#[0-9a-f]{6}$/i.test(hex) || hex === "#888888") return "";
   const rgb = (s) => s.match(/../g).map((v) => parseInt(v, 16));
   const target = rgb(hex.slice(1));
+  const [r, g, b] = target;
+  if (b >= 32 && b <= 65 && b - r >= 17 && b - g >= 9 && g >= r)
+    return "深海軍藍";
   let best = "",
     distance = Infinity;
   for (const [word, code] of Object.entries(shades)) {
@@ -79,7 +82,7 @@ export function identify(filename, ai = {}, dominant, shape = "") {
     filename.replace(/\.(?:png|jpe?g|webp|avif|gif|heic|heif|bmp)$/i, ""),
   );
   const title = descriptive(ai.name);
-  const name = title || file;
+  const name = title || (shape && !namedType(file) ? "" : file);
   const explicit = namedType(name);
   const suggested = namedType(ai.subcategory);
   const known = [...categories, ...legacy].includes(ai.category)
@@ -102,7 +105,9 @@ export function identify(filename, ai = {}, dominant, shape = "") {
   const fallback =
     category === "待分類" ? "單品（待分類）" : subcategory || category;
   return {
-    name: name || colorWord(dominant) + fallback,
+    name:
+      name ||
+      colorWord(dominant) + (shape && !known && !suggested ? shape : fallback),
     category,
     subcategory,
     sleeve,
@@ -121,7 +126,9 @@ export function rename(item, name) {
       ? {
           ...type,
           typeCleared: false,
-          ...(type.category !== item.category ? { warmth: "", fit: type.fit || "一般" } : {}),
+          ...(type.category !== item.category
+            ? { warmth: "", fit: type.fit || "一般" }
+            : {}),
         }
       : {}),
   };
@@ -152,7 +159,7 @@ export function applyFields(item, patch) {
 
 // Only use distinct flat silhouettes on isolated backgrounds. Unknown shapes stay unclassified.
 export function silhouette(pixels, stride, [x, y, w, h]) {
-  if (w < 5 || h < 5 || w > stride * 0.98) return "";
+  if (w < 5 || h < 5) return "";
   const span = (row) => {
     let left = w,
       right = -1,
@@ -165,20 +172,69 @@ export function silhouette(pixels, stride, [x, y, w, h]) {
       }
     return { width: (right - left + 1) / w, fill: count / w };
   };
-  if (w / h > 5 && span(0.5).fill > 0.82) return "皮帶";
+  if (w / h > 5 && w < stride * 0.99 && span(0.5).fill > 0.82) return "皮帶";
+  if (w / h < 0.86 && w / h > 0.24 && span(0.16).fill > 0.54) {
+    const split = [0.58, 0.68, 0.78, 0.88].filter((row) => {
+      const at = (i) =>
+        pixels[
+          4 * ((y + Math.floor(h * row)) * stride + x + Math.floor(w * i)) + 3
+        ] > 128;
+      return at(0.25) && at(0.75) && !at(0.5);
+    });
+    if (split.length >= 3) return "長褲";
+  }
   if (w / h < 0.72 || w / h > 1.6) return "";
-  const chest = span(0.32),
-    body = span(0.69),
-    hem = span(0.87);
+  // Find the sleeve tips instead of assuming that they sit at 32% of the height.
+  const upper = Array.from({ length: 15 }, (_, i) => span(0.2 + i * 0.023));
+  // Median across adjacent rows ignores small transparent gaps on horizontal stripes.
+  const band = (at) =>
+    [-0.04, -0.02, 0, 0.02, 0.04]
+      .map((delta) => span(at + delta))
+      .sort((a, b) => a.width - b.width)[2];
+  const body = band(0.69),
+    hem = band(0.87);
+  const shoulder = band(0.12);
   if (
-    chest.width > 0.88 &&
-    body.width > 0.42 &&
-    body.width < 0.81 &&
-    Math.abs(body.width - hem.width) < 0.08 &&
-    body.fill > body.width * 0.9 &&
-    span(0.12).width > 0.36 &&
-    span(0.12).width < 0.9
+    upper.filter((row) => row.width > 0.87).length >= 2 &&
+    body.width > 0.4 &&
+    body.width < 0.84 &&
+    Math.abs(body.width - hem.width) < 0.1 &&
+    body.fill > body.width * 0.78 &&
+    hem.fill > hem.width * 0.78 &&
+    shoulder.width > 0.3 &&
+    shoulder.width < 0.95
   )
     return "短袖";
   return "";
+}
+
+export function refreshSuggestion(item, { dominant, shape }) {
+  if (!item) return item;
+  const color = dominant || item.colors?.dominant || item.color;
+  const next = {
+    ...item,
+    ...(item.colors
+      ? { colors: { ...item.colors, dominant: color } }
+      : { color }),
+  };
+  if (!shape || item.manualCategory || item.typeCleared) return next;
+  const pending = item.category === "待分類";
+  if (!pending && !item.autoName) return next;
+  const fresh = identify("", {}, color, shape);
+  if (fresh.category === "待分類") return next;
+  if (!pending && item.subcategory && !fresh.subcategory) return next;
+  if (
+    item.subcategory === fresh.subcategory &&
+    /橫條紋/.test(item.name) &&
+    !/橫條紋/.test(fresh.name)
+  )
+    return next;
+  const auto = item.autoName || !item.name || /單品（待分類）$/.test(item.name);
+  return {
+    ...next,
+    ...fresh,
+    fit: item.fit || fresh.fit,
+    name: auto ? fresh.name : item.name,
+    autoName: !!auto,
+  };
 }

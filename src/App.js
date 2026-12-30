@@ -451,8 +451,8 @@ function Wardrobe({initial}) {
   const [sortMode, setSortMode] = useState("recommended");
   const [pickForSpin,setPickForSpin]=useState(false);
   const flatDraft=useRef(null);
-  const [flatMode,setFlatMode]=useState(true);
-  const [trySubject,setTrySubject]=useState({model:"female",person:""});
+  const [flatMode,setFlatMode]=useState(false);
+  const [trySubject,setTrySubject]=useState({model:"male",person:""});
   const [tryLook,setTryLook]=useState(null);
   const [savedMix, setSavedMix] = useState(null);
 
@@ -2152,14 +2152,14 @@ function Wardrobe({initial}) {
     const outfitKey = JSON.stringify(currentOutfit);
     const look = tryLook?.key===outfitKey ? tryLook : null;
     const mixSignature = JSON.stringify([mixOccasion, currentOutfit, look?.id]);
-    async function storeMix(today, flatImage) {
+    async function storeMix(today, flatImage, kind="flat") {
       if (loading) return;
       setLoading(true);
       const id=uid();
-      const lookId=flatImage ? "flat-"+id : look ? "look-"+id : undefined;
+      const lookId=flatImage ? kind+"-"+id : look ? "look-"+id : undefined;
       try {
         if (lookId) await saveFullImage(lookId,flatImage || look.image);
-        const record={id,lookId,type:"mix",createdAt:Date.now(),title:(flatImage?"平面穿搭｜":Array.isArray(look?.image)?"360° 試穿｜":"自選｜")+mixOccasion,outfit:currentOutfit};
+        const record={id,lookId,type:"mix",createdAt:Date.now(),title:(flatImage?(kind==="model"?"虛擬模特｜":"平面穿搭｜"):Array.isArray(look?.image)?"360° 試穿｜":"自選｜")+mixOccasion,outfit:currentOutfit};
         if (today) {
           const next=[{...record,woreAt:Date.now(),satisfaction:"",extra:{wearMode:"today"}},...timeline];
           if(!saveJson(K.TIMELINE,next))throw Error();
@@ -2206,16 +2206,16 @@ function Wardrobe({initial}) {
             <div className="try-modes flat-modes" aria-label="預覽方式">
               <button disabled={loading} aria-pressed={flatMode} onClick={()=>setFlatMode(true)}>平面 2D</button>
               <button disabled={loading} aria-pressed={!flatMode && trySubject.model!=="spin"} onClick={()=>{
-                if(trySubject.model==="spin"){setTrySubject({model:"female",person:""});setTryLook(null);}
+                if(["spin","photo"].includes(trySubject.model)){setTrySubject({model:"male",person:""});setTryLook(null);}
                 setFlatMode(false);
-              }}>全身試穿</button>
+              }}>虛擬模特</button>
               <button disabled={loading} aria-label="360° 數位分身試穿" aria-pressed={!flatMode && trySubject.model==="spin"} onClick={()=>{
                 if(trySubject.model!=="spin"){setTrySubject({model:"spin",person:""});setTryLook(null);}
                 setFlatMode(false);
               }}>360° 分身</button>
             </div>
             {flatMode ? <FlatLay key={outfitKey} draft={flatDraft} outfitKey={outfitKey} items={selectedItems} store={storeMix} busy={loading}/> :
-            <TryOn subject={trySubject} setSubject={setTrySubject} items={selectedItems} enabled={!!geminiKey} request={apiPostGemini}
+            <TryOn store={storeMix} subject={trySubject} setSubject={setTrySubject} items={selectedItems} enabled={!!geminiKey} request={apiPostGemini}
               openAvatar={()=>setTab("spin")} save={()=>storeMix(false)} saved={savedMix===mixSignature}
               result={look?.image} busy={loading} setBusy={setLoading}
               update={image=>setTryLook(image?{image,key:outfitKey,id:uid()}:null)}
@@ -2224,7 +2224,7 @@ function Wardrobe({initial}) {
             <button style={styles.btn} onClick={()=>setTab("spin")} disabled={loading}>管理 360° 數位分身</button>
             <details><summary>檢視搭配清單</summary>{OutfitPreviewBoard({ title: "搭配預覽", selectedItems })}</details>
             <div className="closet-actions">
-              {!flatMode && !Array.isArray(look?.image) && <button style={styles.btnPrimary} disabled={loading || savedMix === mixSignature}
+              {!flatMode && (look || trySubject.person || trySubject.model==="spin") && !Array.isArray(look?.image) && <button style={styles.btnPrimary} disabled={loading || savedMix === mixSignature}
                 onClick={()=>storeMix(false)}>{savedMix === mixSignature ? "已收藏" : "收藏搭配"}</button>}
               <button style={styles.btn} disabled={loading} onClick={() => { setHubSub("favorites"); setTab("hub"); }}>查看收藏</button>
             </div>
@@ -3236,7 +3236,7 @@ return (
         {tab === "spin" && <Turntable
           hasOutfit={getMixSelectedIds().length>0}
           onReset={()=>{
-            setPickForSpin(false);setTryLook(null);setTrySubject({model:"female",person:""});
+            setPickForSpin(false);setTryLook(null);setTrySubject({model:"male",person:""});
             deleteFullImage(draftKey).catch(()=>{});
           }}
           onChoose={()=>{

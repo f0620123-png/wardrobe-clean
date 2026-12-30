@@ -59,6 +59,12 @@ export function drape(source, box) {
   out.height = height;
   out.width = Math.max(width, 240);
   const ctx = out.getContext("2d");
+  // Long sleeves taper towards the wrists. Stop widening short sleeves at their cuff.
+  const long =
+    box.sleeves &&
+    rows[first + Math.floor(height * 0.74)]?.b -
+      rows[first + Math.floor(height * 0.74)]?.a >
+      width * 0.81;
   for (let i = 0; i < height; i++) {
     const row = rows[first + i];
     const y = i / height;
@@ -103,7 +109,14 @@ export function drape(source, box) {
       const weight = Math.exp(-(((y - box.shoulderLine) / 0.145) ** 2));
       const stretch =
         1 + weight * Math.max(0, Math.min(0.32, 0.79 / fraction - 1));
-      strip(left, width, (1 - stretch) / 2, stretch);
+      if (box.sleeves) {
+        // Ease into the sleeve width, avoiding a ledge between neck and upper arm.
+        const rise = Math.max(0, Math.min(1, y/(box.shoulderLine+.11)));
+        const fade = Math.max(0, Math.min(1, ((long ? .91 : .48)-y)/(long?.32:.12)));
+        const target = (.20 + .735 * (1-(1-rise)**2)) * fade;
+        const span = Math.max(fraction, Math.min(target, fraction*1.32));
+        strip(row.a, row.b - row.a, (1 - span) / 2, span);
+      } else strip(left, width, (1 - stretch) / 2, stretch);
     } else strip(left, width, 0, 1);
   }
   const result = out.toDataURL("image/png");

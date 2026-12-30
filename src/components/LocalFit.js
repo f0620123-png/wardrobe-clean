@@ -5,7 +5,27 @@ import { cutout } from "../lib/cutout";
 import { autoCut } from "../lib/autoCut";
 import { placement } from "../lib/fit";
 import { outline, drape } from "../lib/garment";
+import VirtualModel from "./VirtualModel";
 import { detect } from "../lib/pose";
+
+async function prepare(item, smart) {
+  const src = (await loadFullImage(item.id).catch(() => null)) || item.image;
+  try {
+    const next = smart
+      ? (await autoCut(src, false)).image
+      : await cutout(
+          src,
+          36,
+          item.category === "包包" && !/手拿|腰包|後背/.test(item.name),
+        );
+    return {
+      source: await outline(next),
+      message: smart ? "已智慧去背" : "已快速去背",
+    };
+  } catch {
+    return { source: null, message: "去背失敗，暫用原圖" };
+  }
+}
 
 function LayerPhoto({ item, smart, onReady, box }) {
   const [source, setSource] = useState(null);
@@ -16,35 +36,16 @@ function LayerPhoto({ item, smart, onReady, box }) {
   );
   useEffect(() => {
     let live = true;
-    async function prepare() {
-      const src =
-        (await loadFullImage(item.id).catch(() => null)) || item.image;
-      if (!live) return;
-      try {
-        const next = smart
-          ? (await autoCut(src, false)).image
-          : await cutout(
-              src,
-              36,
-              item.category === "包包" && !/手拿|腰包|後背/.test(item.name),
-            );
-        const shape = await outline(next);
-        if (live) {
-          setSource(shape);
-          onReady(smart ? "已智慧去背" : "已快速去背");
-        }
-      } catch {
-        if (live) {
-          setSource(null);
-          onReady("去背失敗，暫用原圖");
-        }
+    prepare(item, smart).then(({ source, message }) => {
+      if (live) {
+        setSource(source);
+        onReady(message);
       }
-    }
-    prepare();
+    });
     return () => {
       live = false;
     };
-  }, [item.id, item.image, item.name, item.category, smart, onReady]);
+  }, [item, smart, onReady]);
   return (
     <image
       href={image || item.image}
@@ -72,18 +73,6 @@ function Layer({ item, box, settings, report }) {
     >
       <LayerPhoto box={box} item={item} smart={smart} onReady={ready} />
     </svg>
-  );
-}
-
-function Form({ male }) {
-  return (
-    <g
-      fill="#c8baab"
-      transform={male ? "translate(-3 0) scale(1.1 1)" : "translate(0 0)"}
-    >
-      <ellipse cx="30" cy="10" rx="5.2" ry="6.8" />
-      <path d="M27 14V17L19 20Q17 21 16 27L14 47Q14 53 17 50L21 29L23 40Q19 49 21 59L24 91L21 95Q20 97 28 96L30 55L32 96Q40 97 39 95L36 91L39 59Q41 49 37 40L39 29L43 50Q46 53 46 47L44 27Q43 21 41 20L33 17V14Z" />
-    </g>
   );
 }
 
@@ -142,7 +131,6 @@ function Scene({ src, angle, model, items, settings, cache, status, report }) {
         />
       )}
       <svg viewBox={`0 0 ${aspect * 100} 100`} aria-label="本機穿搭預覽">
-        {!src && <Form male={model === "male"} />}
         {layers.map(({ item, box }) => (
           <Layer
             key={item.id}
@@ -157,7 +145,7 @@ function Scene({ src, angle, model, items, settings, cache, status, report }) {
   );
 }
 
-export default function LocalFit({ items, frames, model }) {
+export default function LocalFit({ items, frames, model, store, busy }) {
   const [settings, setSettings] = useState({});
   const [messages, setMessages] = useState({});
   const report = React.useCallback(
@@ -184,9 +172,13 @@ export default function LocalFit({ items, frames, model }) {
     <div className="local-fit">
       <header>
         <b>免費本機預覽</b>
-        <small>{frames ? status : "人偶示意"}</small>
+        <small>{frames ? status : "虛擬模特 · 2D"}</small>
       </header>
-      {frames?.length > 1 ? (
+      {!frames ? (
+        <VirtualModel
+          {...{ items, model, settings, report, prepare, store, busy }}
+        />
+      ) : frames.length > 1 ? (
         <div className="spin">
           <SpinViewer frames={frames} renderFrame={scene} />
         </div>

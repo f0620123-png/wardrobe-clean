@@ -31,6 +31,7 @@ with sync_playwright() as p:
     page.get_by_text("已完成",exact=True).wait_for()
     for label in ["關閉","多選",*names,"用所選單品搭配"]:
         tap(label)
+    tap("平面 2D")
     page.locator(".flat-board img").nth(2).wait_for()
     tap("燕麥背景")
     piece=page.locator(".flat-board").get_by_role("button",name="襯衫",exact=True)
@@ -46,7 +47,7 @@ with sync_playwright() as p:
     assert piece.bounding_box()["width"]>before["width"]
     tap("完成")
     style=piece.get_attribute("style")
-    tap("全身試穿")
+    tap("虛擬模特")
     page.locator(".fit-single").wait_for()
     tap("360° 數位分身試穿")
     page.locator(".spin-job").wait_for()

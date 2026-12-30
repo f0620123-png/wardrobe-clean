@@ -1527,3 +1527,8 @@ body:has(.type-sheet[open]){overflow:hidden}
 .fit-controls button,.fit-controls select{background:white;border:1px solid #dacfc8;border-radius:16px;padding:9px;color:inherit;width:100%;font-size:14px}
 .ai-options[open] summary{margin-bottom:12px}
 .ai-options .solid{width:100%;margin-top:10px}
+.virtual-stage{background:#fff;display:grid;place-items:center;border:1px solid #f2ede7}
+.virtual-stage canvas{width:100%;height:auto}
+.virtual-actions{display:flex;gap:10px}
+.virtual-actions button{flex:1;background:#f5f0eb;color:#735749;border:0;border-radius:28px;padding:12px 2px;font-size:14px;min-height:44px}
+.virtual-actions button:first-child{background:#805e50;color:white}

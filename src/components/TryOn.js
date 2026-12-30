@@ -37,13 +37,17 @@ export function SavedLook({ id, fallback = null, small = false }) {
   if (!image) return fallback;
   if (small)
     return <img src={Array.isArray(image) ? image[0] : image} alt="試穿紀錄" />;
-  if (String(id).startsWith("flat-"))
+  const virtual = String(id).startsWith("model-");
+  if (virtual || String(id).startsWith("flat-"))
     return (
       <figure className="look-photo">
-        <img src={image} alt="平面穿搭圖" />
+        <img src={image} alt={virtual ? "虛擬模特穿搭圖" : "平面穿搭圖"} />
         <figcaption>
-          平面 2D ·{" "}
-          <a href={image} download="我的平面穿搭.jpg">
+          {virtual ? "虛擬模特" : "平面 2D"} ·{" "}
+          <a
+            href={image}
+            download={virtual ? "虛擬模特穿搭.jpg" : "我的平面穿搭.jpg"}
+          >
             下載圖片
           </a>
         </figcaption>
@@ -55,6 +59,7 @@ export function SavedLook({ id, fallback = null, small = false }) {
 export default function TryOn({
   subject,
   setSubject,
+  store,
   items,
   enabled,
   request,
@@ -148,7 +153,9 @@ export default function TryOn({
   return (
     <section ref={card} className="try-on">
       <header>
-        <strong>全身試穿</strong>
+        <strong>
+          {model === "spin" || person ? "全身試穿" : "虛擬模特穿搭"}
+        </strong>
         <small>已選 {items.length} 件</small>
       </header>
       {result && (
@@ -228,7 +235,9 @@ export default function TryOn({
       ) : (
         <>
           <LocalFit
-            key={model}
+            key={JSON.stringify([model, items.map((i) => i.id)])}
+            store={store}
+            busy={busy}
             items={items}
             model={model}
             frames={person ? [person] : undefined}

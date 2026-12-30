@@ -1,3 +1,4 @@
+import BackupPanel from "./components/BackupPanel";
 import AnchorPage from "./stylist/AnchorPage";
 import {Studio as StyleTools,Review} from "./stylist/Studio";
 import {recommend} from "./stylist/today";
@@ -2787,6 +2788,7 @@ function Wardrobe({initial}) {
     return (
       <div style={{ padding: contentPad }}>
         <header className="page-heading"><h1>設定</h1><small>{version?.appVersion} {version?.git?.commit?.slice(0,7)}</small></header>
+        <BackupPanel catalog={catalog} styles={styles}/>
         <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: isPhone ? "1fr" : "1.2fr 1fr", gap: 12 }}>
           <div style={styles.card}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>

@@ -123,3 +123,61 @@ export function storageError(err) {
   if (err?.name === "Error" || err?.name === "SyntaxError") return err.message;
   return "本機資料庫操作失敗（" + (err?.name || "未知錯誤") + "），請重試。";
 }
+
+// Read only the images referenced by the current catalog and saved outfits.
+export async function readBackupImages(catalog, keys) {
+  const reads = [];
+  await transaction("readonly", (store, fail) => {
+    const check = store.get(INDEX);
+    check.onsuccess = () => {
+      if ((check.result?.revision ?? 0) !== catalog.revision ||
+          (!catalog.revision && localStorage.getItem("wg_closet") !== catalog.raw))
+        fail(new DOMException("資料已變更", "VersionError"));
+    };
+    for (const key of keys) reads.push([key, store.get(key)]);
+  });
+  return reads.filter(([, req]) => req.result !== undefined).map(([key, req]) => [key, req.result]);
+}
+
+// Write the small settings last. A quota failure aborts the entire IndexedDB
+// transaction, and an aborted transaction restores the previous settings.
+export async function replaceBackup(catalog, rows, images, settings) {
+  let before;
+  function apply(values) {
+    for (const [key] of values) localStorage.removeItem(key);
+    for (const [key,value] of values) if (value !== null) localStorage.setItem(key,value);
+  }
+  try {
+    await transaction("readwrite", (store, fail) => {
+      const check = store.get(INDEX);
+      check.onsuccess = () => {
+        try {
+          if ((check.result?.revision ?? 0) !== catalog.revision ||
+              (!catalog.revision && localStorage.getItem("wg_closet") !== catalog.raw))
+            throw new DOMException("資料已變更", "VersionError");
+          // Keep personal frames when the backup has no avatar.
+          const keys = store.getAllKeys();
+          keys.onsuccess = () => {
+            try {
+              for (const key of keys.result) {
+                if (key !== "turntable-v1") store.delete(key);
+              }
+              for (const row of rows) store.put(row, rowKey(row.id));
+              for (const [key,image] of images) store.put(image,key);
+              const finished = store.put({revision:catalog.revision+1, ids:rows.map(r=>r.id)},INDEX);
+              finished.onsuccess = () => {
+                try {
+                  before = settings.map(([key]) => [key,localStorage.getItem(key)]);
+                  apply(settings);
+                } catch(error) { fail(error); }
+              };
+            } catch(error) { fail(error); }
+          };
+        } catch(error) { fail(error); }
+      };
+    });
+  } catch(error) {
+    if (before) apply(before);
+    throw error;
+  }
+}

@@ -60,3 +60,14 @@ test("long sleeve pullover, shirt and pants are not forced into outerwear", () =
   assert.equal(combineType("皮帶", null, []), "皮帶");
   assert.equal(combineType("", null, []), "");
 });
+
+test("processing a coat cannot replace it with a hat from a partial cutout", () => {
+  const original = identify("IMG_7234.jpg", {}, "#b7c0cf", "長袖連帽外套");
+  const after = refreshSuggestion(original, {
+    dominant: "#bac4d2",
+    shape: "棒球帽",
+  });
+  assert.equal(after.name, original.name);
+  assert.equal(after.subcategory, "連帽外套");
+  assert.equal(after.category, "外套");
+});

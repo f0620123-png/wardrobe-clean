@@ -50,6 +50,8 @@ export async function sampleItem(url) {
   const original=pixels.slice();
   let color,cut="",shape=null;
   try {
+    // Ignore the translucent fringe when measuring sleeve and hood positions.
+    for(let i=3;i<pixels.length;i+=4) if(pixels[i]<100) pixels[i]=0;
     const box=mask(pixels, w, h, 32);
     color=dominant(pixels);
     cut=photoType(pixels,w,box,color,original);

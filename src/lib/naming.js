@@ -61,7 +61,8 @@ export function colorWord(hex) {
   const rgb = (s) => s.match(/../g).map((v) => parseInt(v, 16));
   const target = rgb(hex.slice(1));
   const [r, g, b] = target;
-  if(r>=145 && r<220 && g>=r && b-g>=4 && b-r>=10 && b-r<=35) return "淺藍灰色";
+  if (r >= 145 && r < 220 && g >= r && b - g >= 4 && b - r >= 10 && b - r <= 35)
+    return "淺藍灰色";
   if (b >= 32 && b <= 65 && b - r >= 17 && b - g >= 9 && g >= r)
     return "深海軍藍";
   let best = "",
@@ -224,7 +225,16 @@ export function refreshSuggestion(item, { dominant, shape }) {
   if (!pending && !item.autoName) return next;
   const fresh = identify("", {}, color, shape);
   if (fresh.category === "待分類") return next;
-  if (!pending && item.subcategory && !fresh.subcategory) return next;
+  // Segmentation may drop sleeves or leave just a hood. Keep a specific
+  // original classification rather than switching families after processing.
+  if (
+    !pending &&
+    item.subcategory &&
+    (!fresh.subcategory ||
+      fresh.category !== item.category ||
+      (item.sleeve && !fresh.sleeve))
+  )
+    return next;
   if (
     item.subcategory === fresh.subcategory &&
     /橫條紋/.test(item.name) &&

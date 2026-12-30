@@ -1,3 +1,29 @@
+// Vertical ribs vary far more across a row than down a column. Measure
+// across the torso, away from the zipper, collar, sleeve seams and shadows.
+function ribbed(pixels, stride, [x, y, w, h]) {
+  let across = 0,
+    down = 0,
+    n = 0;
+  const step = Math.max(1, Math.round(w / 250));
+  for (let j = Math.floor(0.26 * h); j < 0.79 * h; j += 2) {
+    for (let i = Math.floor(0.29 * w); i < 0.71 * w; i++) {
+      if (Math.abs(i / w - 0.5) < 0.055) continue;
+      const k = 4 * ((y + j) * stride + x + i);
+      if (pixels[k + 3] < 160) continue;
+      across += Math.min(
+        30,
+        Math.abs(pixels[k + 1] - pixels[k + step * 4 + 1]),
+      );
+      down += Math.min(
+        30,
+        Math.abs(pixels[k + 1] - pixels[k + step * 4 * stride + 1]),
+      );
+      n++;
+    }
+  }
+  return n > 60 && across > n * 2.1 && across > down * 1.35;
+}
+
 // Flat-lay cues complement the classifier, which also sees clothes on people.
 // Use normalized widths, two sleeve gaps and a continuous torso. A hood by
 // itself is ambiguous (for example the handle of a tote or the head of a model).
@@ -20,6 +46,13 @@ export function longSleeves(pixels, stride, [x, y, w, h]) {
     return {
       width: right - left,
       mid: (left + right) / 2,
+      solid: !!center && (center.end - center.start) / w > 0.68,
+      cuffs:
+        bands.length === 2 &&
+        left < 0.14 &&
+        right > 0.86 &&
+        bands[0].end < w * 0.27 &&
+        bands[1].start > w * 0.73,
       separated:
         !!center &&
         center.start > w * 0.1 &&
@@ -31,7 +64,28 @@ export function longSleeves(pixels, stride, [x, y, w, h]) {
     };
   }
   const lower = [0.68, 0.73, 0.78, 0.83, 0.88, 0.93].map(row);
-  if (lower.filter((r) => r.separated).length < 2) return null;
+  const nearHem = [0.91, 0.925, 0.94, 0.955, 0.97, 0.98, 0.99].map(row);
+  const joined = lower.slice(0, 4).filter((r) => r.solid).length >= 3;
+  const shoulder = row(0.115),
+    torso = row(0.55);
+  const tapered =
+    shoulder.width > 0.36 &&
+    shoulder.width < 0.84 &&
+    Math.abs(shoulder.mid - 0.5) < 0.09 &&
+    torso.width > shoulder.width + 0.065;
+  // Tiny catalogue thumbnails do not resolve the gaps and knitting reliably.
+  const detailed = w >= 90 && h >= 96;
+  const closeSleeves =
+    detailed &&
+    joined &&
+    tapered &&
+    (nearHem.filter((r) => r.separated).length >= 2 ||
+      nearHem.filter((r) => r.cuffs).length >= 2);
+  const openSleeves = lower.filter((r) => r.separated).length >= 2;
+  if (!openSleeves && !closeSleeves && !(tapered && joined && w / h < 1.03))
+    return null;
+  const knit = detailed && tapered && ribbed(pixels, stride, [x, y, w, h]);
+  if (!openSleeves && !closeSleeves && !knit) return null;
   const hood = [0.09, 0.14, 0.19, 0.225].map(row);
   const shoulders = row(0.36);
   const hooded =
@@ -61,10 +115,13 @@ export function longSleeves(pixels, stride, [x, y, w, h]) {
     }
     if (total > h * 0.42) seam = Math.max(seam, hits / total);
   }
+  if (!hooded && (knit || closeSleeves))
+    return { hooded: false, placket: false, knit, closeSleeves };
   return { hooded, placket: seam > 0.45 };
 }
 
 export function combineType(cut, shape, ranked = []) {
+  if (shape?.knit) return "長袖毛衣";
   if (shape?.hooded && shape.placket) return "長袖連帽外套";
   if (cut === "皮帶" || cut.endsWith("短袖 T 恤")) return cut;
   const [first, second] = ranked;
@@ -74,6 +131,11 @@ export function combineType(cut, shape, ranked = []) {
   if (shape?.hooded)
     return label === "大學T" && !shape.placket ? "長袖帽T" : "長袖連帽外套";
   if (shape) {
+    if (
+      shape.closeSleeves &&
+      (!label || !["襯衫", "外套", "大學T", "T恤", "上衣"].includes(label))
+    )
+      return "長袖毛衣";
     if (label === "襯衫") return "長袖襯衫";
     if (label === "外套" || shape.placket) return "長袖外套";
     if (["毛衣", "大學T", "T恤"].includes(label)) return "長袖" + label;

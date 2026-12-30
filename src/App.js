@@ -943,7 +943,7 @@ function Wardrobe({initial}) {
   async function useProcessedPhoto(image,editing=false,reconstruction=""){
     const sample=await sampleItem(image).catch(()=>({}));
     if(editing){
-      setEditDraft(d=>d&&({...refreshSuggestion(d,sample),photo:image,reconstruction,generationError:""}));
+      setEditDraft(d=>d&&({...refreshSuggestion(d,sample),recognition:null,photo:image,reconstruction,generationError:""}));
     }else{
       setAddDraft(d=>refreshSuggestion(d,sample));
       setGeneratedMode(reconstruction);
@@ -2022,6 +2022,20 @@ function Wardrobe({initial}) {
         .catch(()=>{}) // Keep the draft editable if the old photo cannot be read.
         .finally(()=>setEditDraft(d=>d?.id===item.id?{...d,recognizing:false}:d));
     }
+  }
+
+  async function recheckItem(){
+    const {id,photo}=editDraft;
+    const update=patch=>setEditDraft(d=>d?.id===id?{...d,...patch}:d);
+    update({recognizing:true,recognition:null,recognitionError:""});
+    try{
+      const sample=await sampleItem(photo||await loadFullImage(id)||getItemById(id).image);
+      if(!sample.shape)throw new Error();
+      const result=identify("",{},sample.dominant,sample.shape);
+      update({recognition:{...result,color:sample.dominant||editDraft.color}});
+    }catch{
+      update({recognitionError:"無法確認類型，請直接輸入品名或選擇分類。"});
+    }finally{update({recognizing:false});}
   }
 
   async function originalPhoto(){
@@ -3230,7 +3244,7 @@ return (
                     ))}
                   </select>
                 </div>
-                <small role="status">{addDraft.category==="待分類"?"尚未辨識成功。試試「一鍵摳圖」，去背後會重新命名及分類。":"已依品名與照片建議分類，可手動更改。"}</small>
+                <small role="status">{addDraft.category==="待分類"?"尚未辨識成功。試試「一鍵摳圖」，去背後會重新命名及分類。" :addDraft.manualCategory?"已套用你選擇的分類。":addDraft.autoName?"已依照片建議品名與分類，請確認。":"可修改品名或手動選擇分類。"}</small>
                 <ItemFields value={addDraft} change={patch=>setAddDraft(d=>({...d,...applyFields(d,patch)}))}/>
                 <div style={{ marginTop: 8 }}>
                   <button style={{ ...styles.btnPrimary, width: "100%" }} onClick={confirmAdd} disabled={loading}>✓ 確認入庫</button>
@@ -3318,6 +3332,16 @@ return (
                 onChange={e=>setEditDraft({...editDraft,color:e.target.value})}/></label>
               {editDraft.recognizing && <small role="status">正在本機重新辨識照片…</small>}
               <img className="photo-check" alt="單品預覽" src={editDraft.photo || getItemById(editDraft.id)?.image}/>
+              <button style={styles.btnGhost} disabled={loading||editDraft.recognizing} onClick={recheckItem}>重新辨識品名與分類</button>
+              {editDraft.recognitionError && <small role="status">{editDraft.recognitionError}</small>}
+              {editDraft.recognition && <div className="review">
+                <p>{editDraft.recognition.name} · {[editDraft.recognition.category,editDraft.recognition.subcategory].filter(Boolean).join(" → ")}</p>
+                <button style={styles.btnGhost} disabled={loading} onClick={()=>setEditDraft(d=>({
+                  ...d,...d.recognition,autoName:false,manualCategory:true,typeCleared:false,
+                  warmth:d.category===d.recognition.category?d.warmth:"",
+                  fit:d.fit,recognition:null
+                }))}>套用辨識結果</button>
+              </div>}
               <QuickCut disabled={loading} onBusy={setLoading} source={originalPhoto}
                 onApply={({image})=>useProcessedPhoto(image,true)}/>
               {reconstructionControls(true)}
@@ -3333,7 +3357,7 @@ return (
                 <input
                   style={{ ...styles.input, width: "100%" }}
                   value={editDraft.name}
-                  onChange={(e) => setEditDraft({ ...editDraft, ...rename(editDraft,e.target.value) })}
+                  onChange={(e) => setEditDraft({ ...editDraft, ...rename(editDraft,e.target.value),recognition:null })}
                   placeholder="單品名稱"
                 />
               </div>

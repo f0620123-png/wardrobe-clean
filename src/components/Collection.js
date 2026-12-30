@@ -1,3 +1,4 @@
+import {darkGreen} from "../lib/naming";
 import {TypePicker} from "./ItemFields";
 import {categories as types,label,detailsOf,parent,searchText,inferType} from "../lib/types";
 import {loadFullImage} from "../db";
@@ -86,6 +87,7 @@ function colorGroup(item) {
   const high = Math.max(r, g, b),
     low = Math.min(r, g, b),
     diff = high - low;
+  if (darkGreen(r,g,b)) return "綠色";
   if (high < 57 && diff < 20) return "黑色";
   if (diff < 15) return low > 220 ? "白色" : "灰色";
   const hue =

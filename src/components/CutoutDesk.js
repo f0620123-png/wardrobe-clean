@@ -59,7 +59,7 @@ export async function sampleItem(url) {
   } catch {
     color=dominant(ctx.getImageData(w/4,h/4,Math.max(1,w/2),Math.max(1,h/2)).data);
   }
-  if(cut==="皮帶"||cut.endsWith("短袖 T 恤")||(shape?.hooded&&shape.placket)){
+  if(shape?.knit||cut==="皮帶"||cut.endsWith("短袖 T 恤")||(shape?.hooded&&shape.placket)){
     return {dominant:color,shape:combineType(cut,shape)};
   }
   const ranked=await predictProduct(canvas).catch(()=>[]);

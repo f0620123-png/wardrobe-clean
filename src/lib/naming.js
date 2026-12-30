@@ -56,11 +56,15 @@ const shades = {
   淺藍灰色: "b7c0cf",
   紫色: "8561a1",
 };
+export function darkGreen(r, g, b) {
+  return g >= 30 && g <= 99 && g - r >= 13 && g >= b && g - r >= g * 0.24;
+}
 export function colorWord(hex) {
   if (!/^#[0-9a-f]{6}$/i.test(hex) || hex === "#888888") return "";
   const rgb = (s) => s.match(/../g).map((v) => parseInt(v, 16));
   const target = rgb(hex.slice(1));
   const [r, g, b] = target;
+  if (darkGreen(r, g, b)) return "深綠色";
   if (r >= 145 && r < 220 && g >= r && b - g >= 4 && b - r >= 10 && b - r <= 35)
     return "淺藍灰色";
   if (b >= 32 && b <= 65 && b - r >= 17 && b - g >= 9 && g >= r)
@@ -84,6 +88,21 @@ export function identify(filename, ai = {}, dominant, shape = "") {
   const file = descriptive(
     filename.replace(/\.(?:png|jpe?g|webp|avif|gif|heic|heif|bmp)$/i, ""),
   );
+  // An explicit item in a filename is a stronger hint than a generated label.
+  const fileType = namedType(file);
+  if (fileType?.subcategory) {
+    const fromPhoto = namedType(shape);
+    const sleeve =
+      fileType.sleeve ||
+      (fromPhoto?.subcategory === fileType.subcategory ? fromPhoto.sleeve : "");
+    return {
+      name: file,
+      ...fileType,
+      sleeve,
+      fit: fileType.fit || "一般",
+      autoName: false,
+    };
+  }
   const title = descriptive(ai.name);
   const name = title || (shape && !namedType(file) ? "" : file);
   const explicit = namedType(name);

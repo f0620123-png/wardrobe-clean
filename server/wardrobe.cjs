@@ -1,4 +1,4 @@
-import { createHash, randomUUID, randomBytes } from "node:crypto";
+const {createHash, randomUUID, randomBytes}=require("node:crypto");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const fields = [
   "name",
@@ -53,7 +53,7 @@ function item(row) {
   );
   return next;
 }
-export function wardrobe(db, owner) {
+function wardrobe(db, owner) {
   return async (req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     const fail = (status, error) => res.status(status).json({ error });
@@ -131,3 +131,4 @@ export function wardrobe(db, owner) {
     }
   };
 }
+exports.wardrobe = wardrobe;

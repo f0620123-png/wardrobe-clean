@@ -1,5 +1,5 @@
 import { get, put } from "@vercel/blob";
-import { wardrobe } from "../server/wardrobe.mjs";
+import { wardrobe } from "../server/wardrobe.cjs";
 const path = "wardrobe/v1.json";
 export default wardrobe(
   {

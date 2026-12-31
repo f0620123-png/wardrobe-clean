@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { wardrobe } from "../server/wardrobe.mjs";
+import { wardrobe } from "../server/wardrobe.cjs";
 import { metadata, merge, applyItems } from "../src/lib/muse.js";
 const item = {
   id: "one",

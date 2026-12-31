@@ -32,18 +32,26 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
         const store=e.target.result.transaction('images','readwrite').objectStore('images');
         const img=JSON.parse(localStorage.wg_closet)[0].image;
         for(const key of ['sweater','sweater:original','look-one','unreferenced'])store.put(img,key);
+        store.put(img.replace('image/png','application/octet-stream'),'sweater:original');
         store.put(Array(4).fill(img),'turntable-v1');
         store.transaction.oncomplete=()=>resolve(true);
        }
     })""")
     def export(page):
+        page.get_by_text("匯出備份",exact=True).click()
+        download=page.get_by_role("link",name="下載 JSON")
+        download.wait_for()
         with page.expect_download() as dl:
-            page.get_by_text("匯出備份",exact=True).click()
+            download.click()
         file=Path(folder)/dl.value.suggested_filename
         dl.value.save_as(file)
         text=file.read_text()
         assert 'test-only' not in text and 'unreferenced' not in text
-        return file,json.loads(text)['snapshot']
+        import hashlib
+        payload=json.loads(text)
+        body=json.dumps(payload["snapshot"],separators=(",",":"),ensure_ascii=False)
+        assert hashlib.sha256(body.encode()).hexdigest()==payload["hash"]
+        return file,payload["snapshot"]
     _,ordinary=export(source)
     assert len(ordinary['images'])==3
     source.get_by_label('一併匯出').check()
@@ -52,6 +60,10 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as folder:
     target=p.webkit.launch(executable_path=sys.argv[2]) if len(sys.argv)>2 else browser
     page=open_settings(target,'coat')
     choose=page.get_by_label('選擇衣櫥備份檔')
+    legacy=Path(folder)/'old.json'
+    legacy.write_text(file.read_text().replace('"layout":"lines",','').replace('\n',''))
+    choose.set_input_files(legacy)
+    page.get_by_text("取消",exact=True).first.click()
     damaged=Path(folder)/'bad.json'
     damaged.write_text(file.read_text().replace("sweater","edited"))
     choose.set_input_files(damaged)

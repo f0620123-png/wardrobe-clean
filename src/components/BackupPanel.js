@@ -1,9 +1,16 @@
-import React, { useRef, useState } from "react";
+import React, { useRef, useState, useEffect } from "react";
 import { exportFile, readFile, restore } from "../lib/backup";
 import { storageError } from "../db";
 
 export default function BackupPanel({ catalog, styles }) {
   const input = useRef(null);
+  const [ready, setReady] = useState(null);
+  useEffect(
+    () => () => {
+      if (ready) URL.revokeObjectURL(ready.url);
+    },
+    [ready],
+  );
   const [avatar, setAvatar] = useState(false);
   const [pending, setPending] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -20,30 +27,38 @@ export default function BackupPanel({ catalog, styles }) {
     }
   }
   function download() {
+    setPending(null);
+    setReady(null);
     run("正在整理衣櫥與照片…", async () => {
-      const blob = await exportFile(catalog, avatar);
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download =
+      const blob = await exportFile(catalog, avatar, (n) =>
+        setStatus("正在建立 JSON 備份 · " + n + "%"),
+      );
+      const name =
         "Wardrobe-" +
         new Date().toISOString().slice(0, 19).replace(/:/g, "-") +
         ".json";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      setStatus(
-        "已建立 " +
-          (blob.size / 1048576).toFixed(2) +
-          " MB 的備份。請確認檔案已下載，再清除或更換裝置。",
-      );
+      const file = new File([blob], name, { type: "application/json" });
+      let share = false;
+      try {
+        share = !!navigator.share && !!navigator.canShare?.({ files: [file] });
+      } catch {}
+      setReady({ file, url: URL.createObjectURL(file), share });
+      setStatus("");
     });
+  }
+  async function shareFile() {
+    try {
+      await navigator.share({ files: [ready.file] });
+    } catch (err) {
+      if (err.name !== "AbortError")
+        setStatus("無法開啟分享，請改按「下載 JSON」。");
+    }
   }
   function inspect(e) {
     const file = e.target.files[0];
     e.target.value = "";
     if (!file) return;
+    setReady(null);
     setPending(null);
     run("正在驗證備份檔…", async () => {
       setPending(await readFile(file));
@@ -82,7 +97,10 @@ export default function BackupPanel({ catalog, styles }) {
           type="checkbox"
           checked={avatar}
           disabled={busy}
-          onChange={(e) => setAvatar(e.target.checked)}
+          onChange={(e) => {
+            setReady(null);
+            setAvatar(e.target.checked);
+          }}
         />{" "}
         一併匯出 360° 分身原始視角
       </label>
@@ -110,6 +128,43 @@ export default function BackupPanel({ catalog, styles }) {
         只在本機處理，不含 Gemini 金鑰及未完成的試穿進度。iPhone 可將 JSON
         檔存到「檔案」。
       </small>
+      {ready && (
+        <div
+          style={{
+            display: "grid",
+            gap: 10,
+            padding: 14,
+            borderRadius: 16,
+            background: "#f6f1eb",
+            overflowWrap: "anywhere",
+          }}
+        >
+          <strong>備份已建立，請選擇儲存方式</strong>
+          <small>
+            {ready.file.name} · {(ready.file.size / 1048576).toFixed(2)} MB
+          </small>
+          {ready.share && (
+            <button style={styles.btnPrimary} onClick={shareFile}>
+              分享並儲存到檔案
+            </button>
+          )}
+          <a
+            style={{
+              ...styles.btn,
+              textAlign: "center",
+              textDecoration: "none",
+            }}
+            download={ready.file.name}
+            href={ready.url}
+          >
+            下載 JSON
+          </a>
+          <small>
+            iPhone
+            可在分享選單選「儲存到檔案」，或下載後到「檔案」→「下載項目」查看。確認檔案已存好再離開。
+          </small>
+        </div>
+      )}
       {status && <div role="status">{status}</div>}
       {pending && (
         <div style={{ background: "#faf3e9", borderRadius: 16, padding: 14 }}>

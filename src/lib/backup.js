@@ -1,3 +1,5 @@
+import { sha256 } from "@noble/hashes/sha2";
+import { bytesToHex } from "@noble/hashes/utils";
 import { readBackupImages, replaceBackup } from "../db.js";
 
 const format = "wardrobe-genie-backup-v1";
@@ -11,7 +13,11 @@ const validId = (id) =>
   ![avatar, "try-on-progress-v1"].includes(id);
 const object = (v) => v && typeof v === "object" && !Array.isArray(v);
 const photo = (v) =>
-  typeof v === "string" && /^data:image\/[a-z0-9.+-]+;base64,/i.test(v);
+  typeof v === "string" &&
+  (/^data:image\/[a-z0-9.+-]+;base64,/i.test(v) ||
+    /^data:(?:application\/octet-stream)?;base64,(?:iVBORw0KGgo|\/9j\/|R0lGOD|UklGR|Qk|SUkq|TU0A|AAAA[A-Za-z0-9+/]{2,6}Z0eX|AAAA[A-Za-z0-9+/]{2,6}ZnR5)/i.test(
+      v,
+    ));
 const verify = (ok) => {
   if (!ok) throw Error("備份檔格式錯誤或資料不完整，請選擇原始衣櫥備份檔。");
 };
@@ -62,46 +68,118 @@ function validate({ rows, data, images, createdAt }) {
     );
   }
 }
-async function checksum(value) {
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(value),
-  );
-  return Array.from(new Uint8Array(hash), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-}
-export async function exportFile(catalog, includeAvatar) {
+// Whitespace between records allows bounded reads. The hash still covers the
+// canonical v1 snapshot, so old readers and previously exported files work.
+const marker = '{"format":"' + format + '","layout":"lines","hash":"';
+const prefix = ({ createdAt, rows, data }) =>
+  JSON.stringify({ createdAt, rows, data }).slice(0, -1) + ',"images":[';
+const finish = (hash) => bytesToHex(hash.update("]}").digest());
+export async function exportFile(catalog, includeAvatar, progress = () => {}) {
   const data = Object.fromEntries(
-    keys.map((k) => [
-      k,
-      JSON.parse(localStorage.getItem(k) ?? (lists.includes(k) ? "[]" : "{}")),
-    ]),
+    keys.map((k) => {
+      try {
+        return [
+          k,
+          JSON.parse(localStorage.getItem(k) ?? "null") ??
+            (lists.includes(k) ? [] : {}),
+        ];
+      } catch {
+        throw Error("無法讀取本機資料（" + k + "），請保留網站資料。");
+      }
+    }),
   );
   const rows = catalog.rows;
-  const ids = imageKeys(rows, data);
-  if (includeAvatar) ids.add(avatar);
-  const images = await readBackupImages(catalog, ids);
-  const snapshot = { createdAt: Date.now(), rows, data, images };
-  validate(snapshot);
-  const body = JSON.stringify(snapshot);
-  const hash = await checksum(body);
-  return new Blob(
-    ['{"format":"' + format + '","hash":"' + hash + '","snapshot":', body, "}"],
-    { type: "application/json" },
-  );
+  const header = { createdAt: Date.now(), rows, data };
+  validate({ ...header, images: [] });
+  const ids = [...imageKeys(rows, data)];
+  if (includeAvatar) ids.push(avatar);
+  const start = prefix(header);
+  const parts = [new Blob([start, "\n"])];
+  const hash = sha256.create().update(start);
+  let count = 0;
+  for (let i = 0; i < ids.length; i += 4) {
+    const batch = await readBackupImages(catalog, ids.slice(i, i + 4));
+    for (const entry of batch) {
+      const [key, value] = entry;
+      if (
+        !(
+          photo(value) ||
+          (Array.isArray(value) && value.length && value.every(photo))
+        ) ||
+        (key === avatar &&
+          (!Array.isArray(value) || value.length < 4 || value.length > 72))
+      ) {
+        const row = rows.find(
+          (r) => r.id === key || r.id + ":original" === key,
+        );
+        throw Error(
+          "無法備份「" +
+            (row?.name || (key === avatar ? "360° 分身" : "試穿照")) +
+            "」的圖片格式，請保留原資料。",
+        );
+      }
+      const line = (count++ ? "," : "") + JSON.stringify(entry);
+      hash.update(line);
+      parts.push(new Blob([line, "\n"]));
+    }
+    progress(Math.round((Math.min(i + 4, ids.length) * 100) / ids.length));
+  }
+  return new Blob([marker, finish(hash), '","snapshot":', ...parts, "]}}"], {
+    type: "application/json",
+  });
+}
+async function* records(file) {
+  const decoder = new TextDecoder();
+  let rest = "";
+  const step = 1024 * 1024;
+  for (let offset = 0; offset < file.size; offset += step) {
+    const chunk = await file.slice(offset, offset + step).arrayBuffer();
+    const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+    rest = lines.pop();
+    yield* lines;
+  }
+  yield rest + decoder.decode();
+}
+async function readLines(file) {
+  let snapshot,
+    expected,
+    hash,
+    ended = false;
+  for await (const line of records(file)) {
+    if (!snapshot) {
+      const head = JSON.parse(line + "]}}");
+      snapshot = head.snapshot;
+      expected = head.hash;
+      hash = sha256.create().update(prefix(snapshot));
+    } else if (line === "]}}") ended = true;
+    else {
+      verify(!ended && line.startsWith(snapshot.images.length ? ",[" : "["));
+      const entry = JSON.parse(snapshot.images.length ? line.slice(1) : line);
+      hash.update((snapshot.images.length ? "," : "") + JSON.stringify(entry));
+      snapshot.images.push(entry);
+    }
+  }
+  verify(ended && finish(hash) === expected);
+  return snapshot;
 }
 export async function readFile(file) {
-  let payload;
+  let snapshot;
   try {
-    payload = JSON.parse(await file.text());
+    if ((await file.slice(0, marker.length).text()) === marker)
+      snapshot = await readLines(file);
+    else {
+      const payload = JSON.parse(await file.text());
+      verify(payload?.format === format && object(payload.snapshot));
+      verify(
+        bytesToHex(sha256(JSON.stringify(payload.snapshot))) === payload.hash,
+      );
+      snapshot = payload.snapshot;
+    }
   } catch {
     verify(false);
   }
-  verify(payload?.format === format && object(payload.snapshot));
-  verify((await checksum(JSON.stringify(payload.snapshot))) === payload.hash);
-  validate(payload.snapshot);
-  return payload.snapshot;
+  validate(snapshot);
+  return snapshot;
 }
 export function restore(catalog, snapshot) {
   validate(snapshot);

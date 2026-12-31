@@ -1554,3 +1554,4 @@ body:has(.type-sheet[open]){overflow:hidden}
   width:100%;
 }
 .muse-settings small {color:#725f54;font-size:14px}
+.muse-settings button:disabled { color:#766e68; background:#f3f0ed; opacity:1; cursor:not-allowed; }

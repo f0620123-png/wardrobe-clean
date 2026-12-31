@@ -41,6 +41,24 @@ export default function Muse({ visible, catalog, save, blocked }) {
     [pending, setPending] = useState(null),
     [choices, choose] = useState({});
   const lock = useRef(false);
+  const command = useRef(null);
+  const [copyStatus, setCopyStatus] = useState("");
+  async function copyPairing() {
+    if (!token) return;
+    try {
+      await navigator.clipboard.writeText(instruction(token));
+      setCopyStatus("已複製，請貼到自己的 Muse。");
+    } catch {
+      const field = command.current;
+      if (!field) return;
+      field.focus();
+      field.select();
+      field.setSelectionRange(0, field.value.length);
+      setCopyStatus(
+        "瀏覽器未允許自動複製，請長按下方指令，選取全部後按「複製」。",
+      );
+    }
+  }
   async function run(action, manual = true) {
     if (lock.current || blocked) return;
     const key = active || input.trim();
@@ -62,6 +80,7 @@ export default function Muse({ visible, catalog, save, blocked }) {
         )
           return;
         const result = await call(key, { revision: remote.revision, action });
+        setCopyStatus("");
         show(result.token || "");
         tell(
           result.token
@@ -197,39 +216,47 @@ export default function Muse({ visible, catalog, save, blocked }) {
         {busy ? "處理中…" : active ? "立即同步" : "同意並啟用同步"}
       </button>
       {message && <small role="status">{message}</small>}
+      <small id="muse-step">
+        {!active
+          ? "第 1 步 · 輸入網站管理碼，按「同意並啟用同步」。"
+          : !token
+            ? "第 2 步 · 按「產生 Muse 配對指令」。離開設定後，舊指令不再顯示。重新產生會讓舊碼失效。"
+            : "第 3 步 · 複製指令並貼到自己的 Muse。指令含讀寫權限，請勿公開。"}
+      </small>
+      <button
+        disabled={!active}
+        aria-describedby="muse-step"
+        onClick={() => run("pair")}
+      >
+        產生 Muse 配對指令
+      </button>
+      <button
+        disabled={!token}
+        aria-describedby="muse-step"
+        className={token ? "solid" : ""}
+        onClick={copyPairing}
+      >
+        複製配對指令
+      </button>
+      {token && (
+        <>
+          {copyStatus && <small role="status">{copyStatus}</small>}
+          <textarea
+            ref={command}
+            aria-label="Muse 配對指令"
+            readOnly
+            value={instruction(token)}
+            rows={5}
+            onFocus={(e) => e.target.select()}
+          />
+        </>
+      )}
       {active && (
         <>
           <small>
             此分頁修改衣櫥後及回到分頁時自動同步。關閉分頁後可能需要重新輸入管理碼。停止同步不會撤銷
             Muse 的權限。
           </small>
-          <button onClick={() => run("pair")}>產生 Muse 配對指令</button>
-          {token && (
-            <>
-              <small>
-                含讀寫權限，請只交給自己的 Muse。若未能配對請撤銷權限。
-              </small>
-              <textarea
-                aria-label="Muse 配對指令"
-                readOnly
-                value={instruction(token)}
-                rows={5}
-                onFocus={(e) => e.target.select()}
-              />
-              <button
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(instruction(token));
-                    tell("已複製，請貼到 Muse。");
-                  } catch {
-                    tell("請長按上方文字，選取全部並複製。");
-                  }
-                }}
-              >
-                複製配對指令
-              </button>
-            </>
-          )}
           <button onClick={() => run("revoke")}>撤銷 Muse 權限</button>
           <button
             onClick={() => {

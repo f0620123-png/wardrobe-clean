@@ -1,0 +1,133 @@
+import { createHash, randomUUID, randomBytes } from "node:crypto";
+const hash = (s) => createHash("sha256").update(s).digest("hex");
+const fields = [
+  "name",
+  "category",
+  "subcategory",
+  "location",
+  "style",
+  "material",
+  "fit",
+  "sleeve",
+  "warmth",
+  "season",
+  "color",
+];
+const categories = [
+  "上衣",
+  "下著",
+  "洋裝",
+  "外套",
+  "鞋子",
+  "包包",
+  "配件",
+  "飾品",
+  "帽子",
+  "內著",
+  "內搭",
+  "待分類",
+];
+const requireValid = (ok) => {
+  if (!ok) throw Error("invalid");
+};
+function item(row) {
+  requireValid(
+    row &&
+      typeof row.id === "string" &&
+      /^[a-zA-Z0-9_-]{1,128}$/.test(row.id) &&
+      !["turntable-v1", "try-on-progress-v1"].includes(row.id),
+  );
+  const next = { id: row.id };
+  for (const field of fields) {
+    const v = row[field] ?? "";
+    requireValid(
+      typeof v === "string" && v.length <= 250 && !v.startsWith("data:"),
+    );
+    next[field] = v.trim();
+  }
+  requireValid(
+    next.name &&
+      categories.includes(next.category) &&
+      (!next.color || /^#[0-9a-f]{6}$/i.test(next.color)) &&
+      ["", "warm", "light"].includes(next.warmth),
+  );
+  return next;
+}
+export function wardrobe(db, owner) {
+  return async (req, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    const fail = (status, error) => res.status(status).json({ error });
+    if (!owner) return fail(503, "尚未設定管理碼");
+    const key = /^Bearer ([a-f0-9]{64})$/.exec(
+      req.headers.authorization || "",
+    )?.[1];
+    if (!key) return fail(401, "需要連線碼");
+    const admin = hash(key) === owner;
+    try {
+      const saved = await db.read();
+      const state = saved?.state || { revision: 0, items: [], agent: null };
+      if (!admin && hash(key) !== state.agent)
+        return fail(401, "連線碼不正確或已撤銷");
+      const send = (extra) =>
+        res
+          .status(200)
+          .json({
+            revision: state.revision,
+            items: state.items,
+            paired: !!state.agent,
+            ...extra,
+          });
+      if (req.method === "GET") return send();
+      if (req.method !== "POST") return fail(405, "請使用 GET 或 POST");
+      const { revision, action, id, fields: patch, items } = req.body || {};
+      if (!admin && !["add", "update", "delete"].includes(action))
+        return fail(403, "需要網站管理權限");
+      if (revision !== state.revision)
+        return fail(409, "衣櫥已變動，請重新讀取後再試");
+      let token;
+      if (action === "pair") {
+        token = randomBytes(32).toString("hex");
+        state.agent = hash(token);
+      } else if (action === "revoke") state.agent = null;
+      else if (action === "sync") {
+        requireValid(Array.isArray(items));
+        state.items = items.map(item);
+      } else if (["add", "update", "delete"].includes(action)) {
+        const index = state.items.findIndex((i) => i.id === id);
+        if (action !== "add" && index < 0) return fail(404, "找不到單品");
+        if (action === "delete") {
+          requireValid(req.body.confirm === true);
+          state.items.splice(index, 1);
+        } else {
+          requireValid(
+            patch &&
+              Object.keys(patch).length &&
+              Object.keys(patch).every((k) => fields.includes(k)),
+          );
+          if (action === "add")
+            state.items.unshift(
+              item({ location: "台北", ...patch, id: randomUUID() }),
+            );
+          else state.items[index] = item({ ...state.items[index], ...patch });
+        }
+      } else return fail(400, "未知操作");
+      requireValid(
+        new Set(state.items.map((i) => i.id)).size === state.items.length,
+      );
+      if (Buffer.byteLength(JSON.stringify(state)) > 2500000)
+        return fail(413, "單品資料超過同步容量");
+      state.revision++;
+      await db.write(state, saved?.etag);
+      return send({ token });
+    } catch (e) {
+      if (e.message === "invalid")
+        return fail(400, "請檢查單品名稱、類別、色碼與欄位");
+      if (
+        e.name === "BlobPreconditionFailedError" ||
+        /already exists/i.test(e.message)
+      )
+        return fail(409, "其他裝置已更新，請重試");
+      return fail(503, "私有儲存暫時無法使用，請稍後重試");
+    }
+  };
+}

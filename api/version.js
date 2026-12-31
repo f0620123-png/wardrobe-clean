@@ -2,8 +2,8 @@ export default function handler(req, res) {
   res.setHeader("Cache-Control", "no-store, max-age=0");
 
   res.status(200).json({
-    appVersion: "v16.0",
-    appSemver: "16.0.0",
+    appVersion: "v16.1",
+    appSemver: "16.1.0",
     vercelEnv: process.env.VERCEL_ENV || "local",
     deploymentId: process.env.VERCEL_DEPLOYMENT_ID || "local",
     git: {

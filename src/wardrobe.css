@@ -1532,3 +1532,25 @@ body:has(.type-sheet[open]){overflow:hidden}
 .virtual-actions{display:flex;gap:10px}
 .virtual-actions button{flex:1;background:#f5f0eb;color:#735749;border:0;border-radius:28px;padding:12px 2px;font-size:14px;min-height:44px}
 .virtual-actions button:first-child{background:#805e50;color:white}
+.muse-settings {
+  display:grid;
+  gap:12px;
+  min-width:0;
+  margin:12px 0;
+  padding:18px;
+  border:1px solid var(--line);
+  background:white;
+  border-radius:22px;
+  line-height:1.55;
+  overflow-wrap:anywhere;
+}
+.muse-settings button,.muse-settings input[type=password],.muse-settings textarea {
+  border:1px solid var(--line);
+  padding:12px;
+  border-radius:16px;
+  box-sizing:border-box;
+  font-size:16px;
+  min-width:0;
+  width:100%;
+}
+.muse-settings small {color:#725f54;font-size:14px}

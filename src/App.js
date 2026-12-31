@@ -1,3 +1,4 @@
+import Muse from "./components/Muse";
 import Academy,{Feedback} from "./stylist/Academy";
 import {learn,learnedScore} from "./stylist/learning";
 import BackupPanel from "./components/BackupPanel";
@@ -3229,6 +3230,7 @@ return (
           stylist={()=>{setAnchorSession(null);setStyTurn(0);setTab("stylist");window.scrollTo(0,0);}}
           hasKey={!!geminiKey} busy={loading} setBusy={setLoading}/></div>}
         {tab === "hub" && <HubPage />}
+        <Muse visible={tab==="settings"} catalog={catalog} save={saveCloset} blocked={loading||batchProgress?.running||addOpen||!!editDraft}/>
         {tab === "settings" && SettingsPage()}
       </div>
 

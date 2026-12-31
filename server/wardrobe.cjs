@@ -1,3 +1,4 @@
+const review = require("./review.cjs");
 const {
   shareData,
   setSharing,
@@ -110,6 +111,7 @@ function wardrobe(db, owner) {
           items: state.items,
           paired: !!agent,
           ...shareData(state),
+          management: review.view(state, admin),
           ...extra,
         });
       if (req.method === "GET" && req.query?.photo)
@@ -119,13 +121,24 @@ function wardrobe(db, owner) {
       const { revision, action, id, fields: patch, items } = req.body || {};
       if (
         !admin &&
-        !["add", "update", "delete", "record", "removeRecord"].includes(action)
+        (state.mode === "read" || !["add", "update", "record"].includes(action))
       )
         return fail(403, "需要網站管理權限");
       if (revision !== state.revision)
         return fail(409, "衣櫥已變動，請重新讀取後再試");
       const previousPacks = packs(state);
-      if (action === "record" || action === "removeRecord") {
+      let result;
+      const original = admin
+        ? null
+        : structuredClone(
+            review.list(
+              state,
+              action === "record" ? req.body.group : "items",
+            ) || [],
+          );
+      if (["mode", "approve", "reject", "undo"].includes(action)) {
+        review.manage(state, req.body);
+      } else if (action === "record" || action === "removeRecord") {
         updateRecord(state, req.body);
       } else if (action === "images") {
         stage = "photo-write";
@@ -156,6 +169,8 @@ function wardrobe(db, owner) {
       requireValid(
         new Set(state.items.map((i) => i.id)).size === state.items.length,
       );
+      if (!admin) result = review.propose(state, original, req.body);
+      review.trim(state);
       prune(state);
       if (Buffer.byteLength(JSON.stringify(state)) > 2500000) {
         if (uploaded) await db.remove(uploaded);
@@ -169,8 +184,10 @@ function wardrobe(db, owner) {
       for (const name of previousPacks)
         if (!retained.has(name))
           await db.remove(name).catch(() => console.warn("photo-cleanup"));
-      return send();
+      return send({ result });
     } catch (e) {
+      if (e.message === "stale")
+        return fail(409, "這筆資料已變更，請重新整理並拒絕過期的提案。");
       if (e.message === "invalid")
         return fail(400, "請檢查單品名稱、類別、色碼與欄位");
       if (

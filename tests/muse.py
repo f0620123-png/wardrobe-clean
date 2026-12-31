@@ -49,6 +49,9 @@ with sync_playwright() as p:
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.on("dialog",lambda d:d.accept())
     page.evaluate("""Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copied=text}}})""")
+    tap("複製男裝學習指令")
+    task=page.evaluate("window.copied")
+    assert 'Threads' in task and 'Instagram' in task and 'b'*64 not in task
     copy.click()
     page.get_by_text("已複製不含憑證",exact=False).wait_for()
     prompt=page.evaluate("window.copied")

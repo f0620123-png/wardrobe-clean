@@ -26,7 +26,7 @@ test("only sync fields, keep originals, expose conflicting edits", () => {
   assert.deepEqual(merge([row], [row], []).removed, [row]);
   assert.equal(merge([], [row], []).push, true);
 });
-test("agent permissions, race protection, add/update/delete and revoke", async () => {
+test("agent proposals, race protection, approval, rejection and revoke", async () => {
   const admin = "b".repeat(64);
   let snapshot, access;
   const handle = wardrobe(
@@ -84,22 +84,52 @@ test("agent permissions, race protection, add/update/delete and revoke", async (
     action: "add",
     fields: { category: "下著", name: "長褲" },
   });
-  const id = a.items[0].id;
+  assert.equal(a.result, "pending");
+  assert.equal(a.items.length, 1);
+  assert.equal(a.management.queue, undefined);
+  const q = (await request(admin)).management.queue[0];
+  const id = q.after.id;
   await request(
     token,
-    { revision: 1, action: "delete", id, confirm: true },
-    409,
+    { revision: 2, action: "delete", id, confirm: true },
+    403,
   );
-  await request(token, {
-    revision: 2,
+  await request(token, { revision: 2, action: "approve", ids: [q.id] }, 403);
+  await request(admin, { revision: 1, action: "approve", ids: [q.id] }, 409);
+  await request(admin, { revision: 2, action: "approve", ids: [q.id] });
+  const edited = await request(token, {
+    revision: 3,
     action: "update",
     id,
     fields: { name: "寬褲" },
   });
-  assert.equal((await request(admin)).items[0].name, "寬褲");
-  await request(token, { revision: 3, action: "delete", id }, 400);
-  await request(token, { revision: 3, action: "delete", id, confirm: true });
-  await request(admin, { revision: 4, action: "revoke" });
+  assert.equal(edited.items[0].name, "長褲");
+  const edit = (await request(admin)).management.queue[0];
+  const accepted = await request(admin, {
+    revision: 4,
+    action: "approve",
+    ids: [edit.id],
+  });
+  assert.equal(accepted.items[0].name, "寬褲");
+  await request(admin, { revision: 5, action: "undo", id: q.id }, 409);
+  const reverted = await request(admin, {
+    revision: 5,
+    action: "undo",
+    id: edit.id,
+  });
+  assert.equal(reverted.items[0].name, "長褲");
+  await request(token, {
+    revision: 6,
+    action: "update",
+    id,
+    fields: { name: "寬褲" },
+  });
+  await request(admin, {
+    revision: 7,
+    action: "reject",
+    ids: [(await request(admin)).management.queue[0].id],
+  });
+  await request(admin, { revision: 8, action: "revoke" });
   await request(token, null, 401);
 });
 

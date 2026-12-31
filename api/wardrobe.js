@@ -1,7 +1,11 @@
-import { get, put } from "@vercel/blob";
+import { get, put, del } from "@vercel/blob";
 import { wardrobe } from "../server/wardrobe.cjs";
 const path = (kind) =>
-  kind === "access" ? "wardrobe/access-v1.json" : "wardrobe/v1.json";
+  kind?.startsWith("photos/")
+    ? "wardrobe/" + kind + ".json"
+    : kind === "access"
+      ? "wardrobe/access-v1.json"
+      : "wardrobe/v1.json";
 export default wardrobe(
   {
     async read(kind) {
@@ -16,6 +20,9 @@ export default wardrobe(
         state: await new Response(result.stream).json(),
         etag: result.blob.etag,
       };
+    },
+    async remove(kind) {
+      await del(path(kind));
     },
     async write(state, etag, kind) {
       await put(path(kind), JSON.stringify(state), {

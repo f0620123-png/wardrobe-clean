@@ -1,3 +1,12 @@
+const {
+  shareData,
+  setSharing,
+  updateRecord,
+  packs,
+  prune,
+  addPhotos,
+  getPhoto,
+} = require("./share.cjs");
 const { createHash, randomUUID, randomBytes } = require("node:crypto");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const fields = [
@@ -65,6 +74,7 @@ function wardrobe(db, owner) {
     const admin = hash(key) === owner;
     const actionName = req.method === "POST" ? req.body?.action : null;
     const managing = actionName === "pair" || actionName === "revoke";
+    let uploaded;
     let stage = "access-read";
     try {
       if (managing && !admin) return fail(403, "需要網站管理權限");
@@ -99,16 +109,29 @@ function wardrobe(db, owner) {
           revision: state.revision,
           items: state.items,
           paired: !!agent,
+          ...shareData(state),
           ...extra,
         });
+      if (req.method === "GET" && req.query?.photo)
+        return await getPhoto(db, state, req.query.photo, res);
       if (req.method === "GET") return send();
       if (req.method !== "POST") return fail(405, "請使用 GET 或 POST");
       const { revision, action, id, fields: patch, items } = req.body || {};
-      if (!admin && !["add", "update", "delete"].includes(action))
+      if (
+        !admin &&
+        !["add", "update", "delete", "record", "removeRecord"].includes(action)
+      )
         return fail(403, "需要網站管理權限");
       if (revision !== state.revision)
         return fail(409, "衣櫥已變動，請重新讀取後再試");
-      if (action === "sync") {
+      const previousPacks = packs(state);
+      if (action === "record" || action === "removeRecord") {
+        updateRecord(state, req.body);
+      } else if (action === "images") {
+        stage = "photo-write";
+        uploaded = await addPhotos(db, state, req.body.images);
+      } else if (action === "sync") {
+        setSharing(state, req.body);
         requireValid(Array.isArray(items));
         state.items = items.map(item);
       } else if (["add", "update", "delete"].includes(action)) {
@@ -133,12 +156,19 @@ function wardrobe(db, owner) {
       requireValid(
         new Set(state.items.map((i) => i.id)).size === state.items.length,
       );
-      if (Buffer.byteLength(JSON.stringify(state)) > 2500000)
+      prune(state);
+      if (Buffer.byteLength(JSON.stringify(state)) > 2500000) {
+        if (uploaded) await db.remove(uploaded);
         return fail(413, "單品資料超過同步容量");
+      }
       state.revision++;
       stage = "catalog-write";
       if (access) state.agent = null;
       await db.write(state, saved?.etag);
+      const retained = packs(state);
+      for (const name of previousPacks)
+        if (!retained.has(name))
+          await db.remove(name).catch(() => console.warn("photo-cleanup"));
       return send();
     } catch (e) {
       if (e.message === "invalid")
@@ -146,8 +176,11 @@ function wardrobe(db, owner) {
       if (
         e.name === "BlobPreconditionFailedError" ||
         /already exists/i.test(e.message)
-      )
+      ) {
+        if (uploaded && stage === "catalog-write")
+          await db.remove(uploaded).catch(() => {});
         return fail(409, "其他裝置已更新，請重試");
+      }
       console.error("wardrobe-storage", stage, e.name);
       return fail(503, "私有儲存暫時無法使用，請稍後重試（" + stage + "）");
     }

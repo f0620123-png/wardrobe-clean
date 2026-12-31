@@ -1555,3 +1555,6 @@ body:has(.type-sheet[open]){overflow:hidden}
 }
 .muse-settings small {color:#725f54;font-size:14px}
 .muse-settings button:disabled { color:#766e68; background:#f3f0ed; opacity:1; cursor:not-allowed; }
+.muse-options,.muse-stats{display:grid;gap:8px;border-radius:18px;padding:14px;background:#f8f4ef;font-size:14px}
+.muse-options label{display:flex;align-items:center;gap:10px;min-height:42px;border-top:1px solid #e7ddd4}
+.muse-options input[type=checkbox]{width:20px;height:20px;accent-color:#805e50}

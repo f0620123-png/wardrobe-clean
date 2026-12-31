@@ -63,16 +63,24 @@ export function applyItems(rows, items) {
   });
 }
 export async function call(key, body) {
-  const response = await fetch("/api/wardrobe", {
-    method: body ? "POST" : "GET",
-    headers: {
-      Authorization: "Bearer " + key,
-      "Content-Type": "application/json",
-    },
-    body: body ? JSON.stringify(body) : undefined,
-    cache: "no-store",
-  });
-  const result = await response.json();
-  if (!response.ok) throw Error(result.error || "同步失敗");
-  return result;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 30000);
+  try {
+    const response = await fetch("/api/wardrobe", {
+      method: body ? "POST" : "GET",
+      headers: {
+        Authorization: "Bearer " + key,
+        "Content-Type": "application/json",
+      },
+      body: body ? JSON.stringify(body) : undefined,
+      signal: ctrl.signal,
+      redirect: "error",
+      cache: "no-store",
+    });
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || "同步失敗");
+    return result;
+  } finally {
+    clearTimeout(timer);
+  }
 }

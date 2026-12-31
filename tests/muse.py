@@ -1,5 +1,5 @@
 """Two-way UI integration with disposable fixtures, no external credentials."""
-import sys, shutil
+import sys, shutil, hashlib
 from playwright.sync_api import sync_playwright
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=shutil.which("chromium"))
@@ -7,16 +7,28 @@ with sync_playwright() as p:
     page.set_default_timeout(15000)
     page.on('pageerror',lambda err: print(err))
     page.route("**/v1/**",lambda r:r.abort())
-    page.add_init_script("""if(!sessionStorage.boot){sessionStorage.boot=1;localStorage.wg_closet=JSON.stringify([{id:'one',name:'長褲',category:'下著',notes:'private',image:document.createElement('canvas').toDataURL()}])}""")
-    state={'revision':0,'items':[],'paired':False}
+    page.add_init_script("""if(!sessionStorage.boot){sessionStorage.boot=1;
+    localStorage.wg_favorites=JSON.stringify([{id:'f',createdAt:100,title:'Test',outfit:{bottomId:'one'}}]);
+    localStorage.wg_timeline=JSON.stringify([{id:'d',createdAt:100,woreAt:100,note:'private',outfit:{bottomId:'one'}}]);
+    localStorage.wg_notes=JSON.stringify([{id:'n',type:'idea',createdAt:100,text:'Test',source:'private'}]);localStorage.wg_closet=JSON.stringify([{id:'one',name:'長褲',category:'下著',notes:'private',image:document.createElement('canvas').toDataURL()}])}""")
+    state={'revision':0,'items':[],'paired':False,'shared':{},'photos':None,'sharing':[]}
     def api(r):
         response={}
         if r.request.method=='POST':
             body=r.request.post_data_json
-            if body['action']=='sync':
+            if body['action'] in ['sync','images']:
                 assert body['revision']==state['revision']
                 state['revision']+=1
             if body['action']=='sync':state['items']=body['items']
+            if 'shared' in body:
+                assert 'private' not in str(body)
+                state['shared']=body['shared']
+                state['photos']=(state['photos'] or {}) if body['photos'] else None
+                state['sharing']=list(body['shared'])+(['photos'] if body['photos'] else [])
+            if body['action']=='images':
+                for row in body['images']:
+                    assert row['data'].startswith('data:image/jpeg;base64,')
+                    state['photos'][row['id']]=hashlib.sha256(row['data'].encode()).hexdigest()
             if body['action']=='pair':
                 response['token']='a'*64
                 state['paired']=True
@@ -62,6 +74,24 @@ with sync_playwright() as p:
     state['revision']+=1
     tap("立即同步")
     page.get_by_text('同步完成',exact=False).first.wait_for()
+    assert not state['sharing']
+    for label in ["衣物照片","收藏穿搭","穿搭日曆","身形與偏好","學習知識庫"]:
+        page.get_by_role('checkbox',name=label,exact=True).check()
+    tap("套用並同步")
+    page.get_by_text("衣物照片 1",exact=False).first.wait_for()
+    assert len(state['sharing'])==5 and all(len(rows)==1 for rows in state['shared'].values())
+    state['shared']['profile'][0]['height']=182
+    state['revision']+=1
+    tap("立即同步")
+    page.wait_for_function("JSON.parse(localStorage.wg_profile).height===182")
+    page.route("**/api/wardrobe",lambda r:r.fulfill(status=503,json={"error":"offline"}),times=1)
+    tap("立即同步")
+    page.get_by_text("將自動重試",exact=False).first.wait_for()
+    page.get_by_text("同步完成",exact=False).first.wait_for()
+    tap("取消全部額外分享")
+    tap("套用並同步")
+    page.get_by_text("同步完成",exact=False).first.wait_for()
+    assert not state['sharing'] and page.evaluate('JSON.parse(localStorage.wg_notes)[0].source')=='private'
     tap("撤銷 Muse 權限")
     page.get_by_text("已撤銷 Muse 權限。").wait_for()
     assert not state['paired'] and not page.get_by_label('Muse 配對指令').count()

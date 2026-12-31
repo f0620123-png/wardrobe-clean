@@ -555,6 +555,25 @@ function Wardrobe({initial}) {
   useEffect(()=>{window.scrollTo(0,0);},[tab,addOpen]);
   // ======================================================
 
+  const museData=useMemo(()=>({favorites,calendar:timeline,lessons:notes,profile:[{...profile,...styPrefs,id:"me"}]}),[favorites,timeline,notes,profile,styPrefs]);
+  function receiveMuse(changes){
+    const writes=[];
+    if(changes.favorites)writes.push([K.FAVORITES,changes.favorites,setFavorites]);
+    if(changes.calendar)writes.push([K.TIMELINE,changes.calendar,setTimeline]);
+    if(changes.lessons)writes.push([K.NOTES,changes.lessons,setNotes]);
+    if(changes.profile?.length){
+      const {id,tone,contrast,...body}=changes.profile[0];
+      writes.push([K.PROFILE,body,setProfile],["wg_local_style_v1",{tone,contrast},setStyPrefs]);
+    }
+    const previous=writes.map(([k])=>[k,localStorage.getItem(k)]);
+    try{for(const [k,value] of writes)localStorage.setItem(k,JSON.stringify(value));}
+    catch(err){
+      for(const [k] of previous)localStorage.removeItem(k);
+      for(const [k,v] of previous)if(v!==null)localStorage.setItem(k,v);
+      throw err;
+    }
+    for(const [,value,set] of writes)set(value);
+  }
   const styleMemory = useMemo(() => buildStyleMemory({ favorites, notes, closet }), [favorites, notes, closet]);
   const recentWornIds = useMemo(() => getRecentWornItemIds(timeline, 3), [timeline]);
 
@@ -3230,7 +3249,7 @@ return (
           stylist={()=>{setAnchorSession(null);setStyTurn(0);setTab("stylist");window.scrollTo(0,0);}}
           hasKey={!!geminiKey} busy={loading} setBusy={setLoading}/></div>}
         {tab === "hub" && <HubPage />}
-        <Muse visible={tab==="settings"} catalog={catalog} save={saveCloset} blocked={loading||batchProgress?.running||addOpen||!!editDraft}/>
+        <Muse data={museData} receive={receiveMuse} visible={tab==="settings"} catalog={catalog} save={saveCloset} blocked={loading||batchProgress?.running||addOpen||!!editDraft}/>
         {tab === "settings" && SettingsPage()}
       </div>
 

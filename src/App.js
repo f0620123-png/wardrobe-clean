@@ -1,3 +1,4 @@
+import {Recognition,Quality,Evolution} from "./components/Quality";
 import {deviceKey,embedded,bootstrap,forget,memory,slot,temporary} from "./lib/device";
 import {useVolatileImages} from "./db";
 import {call as deviceCall} from "./lib/muse";
@@ -1981,7 +1982,10 @@ function Wardrobe({initial}) {
     const selectedItems = closetSafe.filter(item => selectedIds.includes(item.id));
     return <>
       {pickForSpin && <p className="spin-invite">{closetSafe.length?"數位分身已就緒，點選單品後按「用所選單品搭配」。":"分身已就緒，請先按 ＋ 將自己的衣物加入衣櫥。"}</p>}
-      <Collection pickForSpin={pickForSpin} items={closetFiltered} empty={!closetSafe.length} location={location}
+      <Collection recognition={<Recognition items={closetFiltered} edit={openEditItem} apply={async changes=>{
+ const patches=new Map(changes.map(c=>[c.item.id,c.patch]));
+ await saveCloset(closet.map(i=>patches.has(i.id)?{...i,...patches.get(i.id)}:i));
+}}/>} pickForSpin={pickForSpin} items={closetFiltered} empty={!closetSafe.length} location={location}
         category={catFilter} setCategory={setCatFilter} query={closetQuery} setQuery={setClosetQuery}
         selected={selectedIds} actions={{
           anchor:item=>openAnchors([item]),
@@ -2304,6 +2308,7 @@ function Wardrobe({initial}) {
 
         {selectedItems.length > 0 && (
           <div className="mix-preview">
+            <Quality items={selectedItems} profile={profile} weather={getWeatherPack(mixWeatherMode)} prefs={localPrefs}/>
             {anchorSession?<button onClick={()=>setTab("stylist")}>回指定搭配</button>:
               <button onClick={()=>openAnchors(selectedItems,true)}>鎖定所選並搭配</button>}
             <div className="try-modes flat-modes" aria-label="預覽方式">
@@ -2509,6 +2514,7 @@ function Wardrobe({initial}) {
             {missing.length>0 && <b>還缺可確認的{missing.join("、")}，暫不推薦整套。</b>}
           </div>}
           {!missing.length && <>
+            <Quality items={suggested} profile={profile} weather={conditions} prefs={localPrefs}/>
             <OutfitCollage items={suggested} onZoom={handleViewFullImage}/>
             <p>{suggested.map(itemLabel).join(" ＋ ")}</p>
             {(learning.rules.length>0||learning.votes.length>0)&&<p>已套用 {learning.rules.length} 個教材關鍵詞、{learning.votes.length} 筆回饋。{suggested.filter(i=>learnedScore(i,learning,conditions)>0).map(itemLabel).join("、") || "目前沒有獲得加分的單品"}{suggested.some(i=>learnedScore(i,learning,conditions)>0)?"獲得偏好加分。":""}</p>}
@@ -3269,10 +3275,11 @@ return (
       <div className={"screen screen-"+tab} style={{ display: addOpen ? "none" : "block" }}>
         {tab === "cutout" && <CutoutDesk onBusy={setLoading} back={()=>setTab("closet")} save={storePieces}/>}
         {tab === "stats" && <>
+          <Evolution items={closetSafe} timeline={timeline} getIds={getOutfitItemIds}/>
           <Statistics items={closetSafe} timeline={timeline} getIds={getOutfitItemIds}/>
           <WearReview items={closetSafe} timeline={timeline} getIds={getOutfitItemIds} choose={item=>startMixFromCloset([item])}/>
         </>}
-        {tab==="today"&&<Daily closet={closetSafe} pool={closetFiltered} weather={getWeatherPack()} profile={profile} prefs={localPrefs} open={setTab}
+        {tab==="today"&&<Daily recentIds={recentWornIds} closet={closetSafe} pool={closetFiltered} weather={getWeatherPack()} profile={profile} prefs={localPrefs} open={setTab}
           savedIds={favorites.map(f=>getOutfitItemIds(f.outfit))}
           wornIds={timeline.filter(t=>t.woreAt&&Math.floor((Number(t.woreAt)+28800000)/86400000)===Math.floor((Date.now()+28800000)/86400000)).map(t=>getOutfitItemIds(t.outfit))}
           save={saveDaily} feedback={{notes,commit:commitLearning,uid}}

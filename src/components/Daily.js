@@ -10,7 +10,9 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { Feedback } from "../stylist/Academy";
-import { recommend } from "../stylist/today";
+import { choose } from "../stylist/quality";
+import { Quality } from "./Quality";
+import { Shuffle } from "lucide-react";
 import {
   itemLabel,
   missingLayers,
@@ -35,8 +37,16 @@ function Card({
   feedback,
   saved,
   worn,
+  profile,
+  prefs,
+  recent,
+  displayed,
+  onUpdate,
 }) {
-  const [ids, edit] = useState(look.ids),
+  const ids = displayed[number - 1],
+    edit = onUpdate;
+  const [notice, say] = useState(""),
+    [past, remember] = useState([]),
     [slot, swap] = useState(-1);
   const rows = ids.map((id) => closet.find((i) => i.id === id));
   const items = rows.filter(Boolean),
@@ -46,18 +56,41 @@ function Card({
   );
   const key = keyOf(ids),
     changed = key !== keyOf(look.ids);
+  function rotate() {
+    const exclude = [...displayed, ...past];
+    const next = choose(
+      pool,
+      {
+        weather,
+        prefs,
+        profile,
+        style: ["極簡", "休閒", "街頭"][number - 1],
+        occasion: "日常",
+        day: Number(day().slice(-2)),
+      },
+      { recent, used: displayed.flat(), exclude },
+    );
+    if (!next) {
+      say("目前沒有其他符合天氣的完整組合。可以單獨替換一件。");
+      return;
+    }
+    remember([...past, ids]);
+    edit(next.ids);
+    swap(-1);
+    say("本機重新搭配 · 已考慮近期穿著、喜好與體感。");
+  }
   const layers = missingLayers(items, weather);
   const unsuitable = items.filter((i) => thermalFit(i, weather) !== "ok");
   return (
     <article className="daily-card">
       <header>
         <i>{String(number).padStart(2, "0")}</i>
-        <h2>{look.title}</h2>
+        <h2>{changed ? "自選搭配" : look.title}</h2>
         <button
           aria-label={saved.has(key) ? "已收藏" : "收藏穿搭"}
           className="circle"
           disabled={missing || saved.has(key)}
-          onClick={() => save(items, look.title, false)}
+          onClick={() => save(items, changed ? "自選搭配" : look.title, false)}
         >
           <Heart size={20} fill={saved.has(key) ? "currentColor" : "none"} />
         </button>
@@ -104,6 +137,8 @@ function Card({
         <button
           onClick={() => {
             edit(look.ids);
+            say("");
+            remember([]);
             swap(-1);
           }}
         >
@@ -112,6 +147,22 @@ function Card({
       ) : (
         <p>{look.reason}</p>
       )}
+      {!missing && (
+        <Quality
+          items={items}
+          profile={profile}
+          prefs={prefs}
+          weather={weather}
+        />
+      )}
+      <button className="q-change" onClick={rotate}>
+        <Shuffle size={16} />
+        換一套
+      </button>
+      {!notice && ids.some((id) => recent.includes(id)) && (
+        <small>近三天穿過或推薦過其中的單品，可換一套試試。</small>
+      )}
+      {notice && <small role="status">{notice}</small>}
       {missing && <small>請用存有衣櫥的瀏覽器開啟，或同步缺少的單品。</small>}
       {items.some((i) => !pool.includes(i)) && (
         <small>部分單品在其他地點。</small>
@@ -134,7 +185,7 @@ function Card({
         </button>
         <button
           disabled={missing || worn.has(key)}
-          onClick={() => save(items, look.title, true)}
+          onClick={() => save(items, changed ? "自選搭配" : look.title, true)}
         >
           <CalendarCheck size={18} />
           {worn.has(key) ? "今日已記錄" : "今天穿這套"}
@@ -154,6 +205,7 @@ export default function Daily({
   profile,
   open,
   savedIds,
+  recentIds,
   wornIds,
   ...actions
 }) {
@@ -211,26 +263,65 @@ export default function Daily({
     };
   }, []);
   const remote = days.find((d) => d.date === date);
+  const [overrides, change] = useState({});
+  const history = days
+    .filter((d) => d.date < date)
+    .flatMap((d) => d.looks.flatMap((l) => l.ids));
+  const [archive] = useState(() => {
+    try {
+      return deviceKey
+        ? {}
+        : JSON.parse(localStorage.getItem("wg_recent_daily_v172") || "{}");
+    } catch {
+      return {};
+    }
+  });
+  const previous = [day(-1), day(-2), day(-3)];
+  const recent = [
+    ...recentIds,
+    ...history,
+    ...previous.flatMap((d) => archive?.[d] || []),
+  ];
+  const localKey = JSON.stringify([
+    date,
+    pool.map((i) => i.id),
+    temperature(weather),
+    profile,
+  ]);
   const looks = useMemo(() => {
     if (remote) return remote.looks;
     const list = [];
-    for (let turn = 0; turn < 3; turn++) {
-      const style = ["極簡", "休閒", "街頭"][turn];
-      const look = recommend(pool, {
-        weather,
-        profile,
-        prefs,
-        occasion: "日常",
-        style,
-        day: Number(date.slice(-2)),
-        turn,
-      });
-      const ids = look.items.map((i) => i.id);
-      if (look.complete && !list.some((l) => keyOf(l.ids) === keyOf(ids)))
-        list.push({ ids, title: "日常" + style, reason: look.tip });
+    for (const style of ["極簡", "休閒", "街頭"]) {
+      const exclude = list.map((l) => l.ids);
+      const next = choose(
+        pool,
+        {
+          weather,
+          profile,
+          prefs,
+          occasion: "日常",
+          style,
+          day: Number(date.slice(-2)),
+        },
+        { recent, used: exclude.flat(), exclude },
+      );
+      if (next) list.push(next);
     }
     return list;
-  }, [date, pool, weather, prefs, profile, remote]);
+    // Keep visible looks steady when voting. Rotation uses the newest feedback.
+  }, [localKey, remote, days]);
+  useEffect(() => {
+    if (remote || deviceKey || !looks.length) return;
+    try {
+      const rows = Object.fromEntries(
+        [day(-1), day(-2), day(-3)].map((d) => [d, archive?.[d] || []]),
+      );
+      rows[date] = looks.flatMap((l) => l.ids);
+      localStorage.setItem("wg_recent_daily_v172", JSON.stringify(rows));
+    } catch {}
+  }, [archive, looks, date, remote]);
+  const cardKey = (look) => date + keyOf(look.ids);
+  const displayed = looks.map((l) => overrides[cardKey(l)] || l.ids);
   const t = temperature(weather);
   return (
     <div className="daily">
@@ -265,6 +356,13 @@ export default function Daily({
         {looks.map((look, i) => (
           <Card
             key={date + keyOf(look.ids)}
+            profile={profile}
+            prefs={prefs}
+            recent={recent}
+            displayed={displayed}
+            onUpdate={(ids) =>
+              change((prev) => ({ ...prev, [cardKey(look)]: ids }))
+            }
             look={look}
             number={i + 1}
             closet={closet}

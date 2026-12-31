@@ -103,6 +103,7 @@ export function learn(notes, timeline, getIds) {
     if (["滿意", "不滿意"].includes(row.satisfaction))
       votes.push({
         ids: getIds(row.outfit),
+        createdAt: row.woreAt || row.createdAt,
         like: row.satisfaction === "滿意" ? 1 : -1,
       });
   }
@@ -118,22 +119,32 @@ export function learnedScore(i, memory, weather) {
     if (r.terms.some((t) => f.includes(t))) score += r.weight;
   }
   let direction = 0;
+  // Prefer more recent feedback when older and newer votes disagree.
+  const newest = memory.votes.reduce(
+    (ts, v) => Math.max(ts, Number(v.createdAt) || 0),
+    0,
+  );
   for (const v of memory.votes) {
     const worn = v.ids?.includes(i.id);
-    if (worn) score += (v.like || 0) * 20;
+    const weight = v.createdAt
+      ? Math.max(0.25, Math.pow(0.5, (newest - v.createdAt) / (30 * 86400000)))
+      : 1;
+    if (worn) score += (v.like || 0) * 20 * weight;
     if (
       Number.isFinite(v.temp) &&
       Math.abs(temp - v.temp) <= 3 &&
       ["上衣", "下著", "外套", "洋裝"].includes(i.category)
     ) {
-      direction += v.feel === "太冷" ? 1 : v.feel === "太熱" ? -1 : 0;
+      direction +=
+        weight * (v.feel === "太冷" ? 1 : v.feel === "太熱" ? -1 : 0);
       if (worn)
         score +=
-          v.feel === "剛好"
+          weight *
+          (v.feel === "剛好"
             ? 12
             : v.feel === "太冷" || v.feel === "太熱"
               ? -15
-              : 0;
+              : 0);
     }
   }
   // Shift the ranking within the weather-safe pool without relaxing exclusions.

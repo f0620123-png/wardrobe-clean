@@ -6,7 +6,9 @@ const check = (v) => {
   if (!v) throw Error("invalid daily");
 };
 function read(state) {
-  return (state.daily || []).filter((d) => [date(), date(1)].includes(d.date));
+  return (state.daily || []).filter((d) =>
+    [date(-3), date(-2), date(-1), date(), date(1)].includes(d.date),
+  );
 }
 function publish(state, body) {
   const { looks } = body;

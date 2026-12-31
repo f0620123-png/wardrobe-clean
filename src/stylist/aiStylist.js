@@ -21,8 +21,7 @@ export function balance(items) {
   const hues = items.map(hue).filter((h) => h !== null);
   const accents = hues.filter((h) => h >= 0);
   const gaps = accents
-    .slice(1)
-    .map((h) => Math.abs(h - accents[0]))
+    .flatMap((h, i) => accents.slice(i + 1).map((v) => Math.abs(h - v)))
     .map((d) => Math.min(d, 360 - d));
   const clash = gaps.some((d) => d > 55 && d < 145);
   const prints = items.filter((i) =>

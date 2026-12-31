@@ -1,4 +1,4 @@
-import {learnedScore} from "./learning.js";
+import { learnedScore } from "./learning.js";
 import {
   isCold,
   isHot,
@@ -23,6 +23,7 @@ export function recommend(
     base = () => 0,
     day = 0,
     turn = 0,
+    blocked,
   },
 ) {
   const safe = pool.filter((i) => thermalFit(i, weather) === "ok");
@@ -47,7 +48,8 @@ export function recommend(
       .map((i, index) => ({
         i,
         score:
-          base(i) + learnedScore(i,prefs?.learning,weather) +
+          base(i) +
+          learnedScore(i, prefs?.learning, weather) +
           body.preference(i) +
           6 * styleMatch(i, style) +
           5 * suits(i, occasion) +
@@ -73,7 +75,12 @@ export function recommend(
       .sort((a, b) => b.total - a.total)
       .slice(0, 16);
   }
-  const items = looks[turn % looks.length].items;
+  const available = blocked
+    ? looks.filter(
+        (l) => !blocked.has(JSON.stringify(l.items.map((i) => i.id).sort())),
+      )
+    : looks;
+  const items = (available[turn % available.length] || looks[0]).items;
   const complete =
     !missingLayers(items, weather).length &&
     (dress ||

@@ -294,6 +294,7 @@ function Detail({ item, onClose, actions, selected, openAdd }) {
 }
 
 export function Collection({
+  recognition,
   pickForSpin,
   items,
   empty,
@@ -396,6 +397,7 @@ export function Collection({
           </button>
         </div>
       </header>
+      {recognition}
       <div className="toolbar">
         <div className="switch">
           {[

@@ -1,0 +1,119 @@
+.quality,
+.q-history,
+.q-scan {
+  min-width: 0;
+  background: #f7f3ee;
+  border: 1px solid #eee7de;
+  border-radius: 18px;
+  padding: 12px 15px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #4d3c34;
+}
+.quality summary,
+.q-scan summary,
+.q-scan > div,
+.q-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+.quality summary::-webkit-details-marker,
+.q-scan summary::-webkit-details-marker {
+  display: none;
+}
+.quality summary span,
+.q-scan summary small {
+  margin-left: auto;
+  display: flex;
+}
+.quality i {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  margin-left: -4px;
+  border: 2px solid white;
+  box-shadow: 0 0 0 1px #0001;
+}
+.quality[open] summary,
+.q-scan[open] summary {
+  margin-bottom: 13px;
+}
+.quality p,
+.q-history p,
+.q-scan p {
+  font-size: 14px;
+  margin: 7px 0;
+}
+.q-points {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  text-align: center;
+  gap: 4px;
+  font-size: 12px;
+  margin: 10px 0;
+}
+.q-points b,
+.q-scan small {
+  display: block;
+  color: var(--cocoa);
+}
+.q-history,
+.q-scan {
+  background: white;
+  margin: 12px 0 20px;
+  padding: 16px;
+  box-shadow: var(--shadow);
+}
+.q-history h2 {
+  font-size: 20px;
+  margin: 0 0 5px;
+}
+.q-history > div,
+.q-scan > div {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.q-history small,
+.quality small {
+  color: var(--sub);
+  font-size: 13px;
+}
+.q-line {
+  margin: 8px 0;
+}
+.q-line span:first-child {
+  width: 34%;
+  overflow-wrap: anywhere;
+}
+.q-line progress {
+  flex: 1;
+  width: 0;
+  accent-color: var(--cocoa);
+}
+.q-scan img {
+  height: 54px;
+  width: 54px;
+  object-fit: contain;
+}
+.q-scan span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.q-scan > div button,
+.daily-card .q-change {
+  padding: 9px;
+  border-radius: 22px;
+  background: #f2eae4;
+  color: #715347;
+  font-weight: 600;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+.daily-card .q-change {
+  font-size: 14px;
+}

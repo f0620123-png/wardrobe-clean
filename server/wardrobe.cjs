@@ -1,3 +1,4 @@
+const daily = require("./daily.cjs");
 const review = require("./review.cjs");
 const {
   shareData,
@@ -80,6 +81,19 @@ function wardrobe(db, owner) {
     try {
       if (managing && !admin) return fail(403, "需要網站管理權限");
       const access = await db.read("access");
+      if (actionName === "dailyAccess") {
+        if (!admin) return fail(403, "需要網站管理權限");
+        requireValid(typeof req.body.enable === "boolean");
+        const token = req.body.enable ? randomBytes(32).toString("hex") : null;
+        if (token && !access?.state.agent)
+          return fail(400, "請先完成 Muse 配對");
+        await db.write(
+          { ...access?.state, reader: token ? hash(token) : null },
+          access?.etag,
+          "access",
+        );
+        return res.status(200).json({ token });
+      }
       if (managing) {
         // Pairing never rewrites the wardrobe or increments its revision.
         const token =
@@ -103,6 +117,14 @@ function wardrobe(db, owner) {
       const saved = await db.read();
       const state = saved?.state || { revision: 0, items: [], agent: null };
       const agent = access ? access.state.agent : state.agent;
+      if (
+        req.method === "GET" &&
+        req.query?.daily === "1" &&
+        (admin || (agent && access?.state.reader === hash(key)))
+      )
+        return res
+          .status(200)
+          .json({ daily: daily.read(state), enabled: !!access?.state.reader });
       if (!admin && hash(key) !== agent)
         return fail(401, "連線碼不正確或已撤銷");
       const send = (extra) =>
@@ -111,6 +133,8 @@ function wardrobe(db, owner) {
           items: state.items,
           paired: !!agent,
           ...shareData(state),
+          daily: daily.read(state),
+          dailyEnabled: !!access?.state.reader,
           management: review.view(state, admin),
           ...extra,
         });
@@ -121,11 +145,14 @@ function wardrobe(db, owner) {
       const { revision, action, id, fields: patch, items } = req.body || {};
       if (
         !admin &&
-        (state.mode === "read" || !["add", "update", "record"].includes(action))
+        (state.mode === "read" ||
+          !["add", "update", "record", "daily"].includes(action))
       )
         return fail(403, "需要網站管理權限");
       if (revision !== state.revision)
         return fail(409, "衣櫥已變動，請重新讀取後再試");
+      if (action === "daily" && (admin || !access?.state.reader))
+        return fail(403, "請先在管理中心開啟每日推薦");
       const previousPacks = packs(state);
       let result;
       const original = admin
@@ -136,7 +163,10 @@ function wardrobe(db, owner) {
               action === "record" ? req.body.group : "items",
             ) || [],
           );
-      if (["mode", "approve", "reject", "undo"].includes(action)) {
+      if (action === "daily") {
+        daily.publish(state, req.body);
+        result = "published";
+      } else if (["mode", "approve", "reject", "undo"].includes(action)) {
         review.manage(state, req.body);
       } else if (action === "record" || action === "removeRecord") {
         updateRecord(state, req.body);
@@ -169,7 +199,8 @@ function wardrobe(db, owner) {
       requireValid(
         new Set(state.items.map((i) => i.id)).size === state.items.length,
       );
-      if (!admin) result = review.propose(state, original, req.body);
+      if (!admin && action !== "daily")
+        result = review.propose(state, original, req.body);
       review.trim(state);
       prune(state);
       if (Buffer.byteLength(JSON.stringify(state)) > 2500000) {
@@ -186,6 +217,10 @@ function wardrobe(db, owner) {
           await db.remove(name).catch(() => console.warn("photo-cleanup"));
       return send({ result });
     } catch (e) {
+      if (e.message === "invalid daily")
+        return fail(400, "請檢查台灣日期、穿搭說明、單品編號與重複組合");
+      if (e.message === "duplicate daily")
+        return fail(409, "當日已收到推薦，不覆寫");
       if (e.message === "stale")
         return fail(409, "這筆資料已變更，請重新整理並拒絕過期的提案。");
       if (e.message === "invalid")

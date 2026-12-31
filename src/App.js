@@ -1,3 +1,4 @@
+import Daily from "./components/Daily";
 import Muse from "./components/Muse";
 import Academy,{Feedback} from "./stylist/Academy";
 import {learn,learnedScore} from "./stylist/learning";
@@ -444,7 +445,7 @@ export default function App() {
 }
 
 function Wardrobe({initial}) {
-  const [tab, setTab] = useState(typeof window !== "undefined" && window.location.protocol === "file:" ? "spin" : "closet");
+  const [tab, setTab] = useState(typeof window !== "undefined" && window.location.protocol === "file:" ? "spin" : (new URLSearchParams(window.location.search).get("view")==="today"||localStorage.wg_daily_reader)?"today":"closet");
   const [academyTab,setAcademyTab]=useState(0);
   const [hubSub, setHubSub] = useState("favorites");
 
@@ -2004,6 +2005,12 @@ function Wardrobe({initial}) {
     };
   }
 
+  function saveDaily(items,title,today){
+    const id=uid(),record={id,createdAt:Date.now(),type:"mix",title,outfit:slotsForItems(items)};
+    const next=today?[{...record,woreAt:Date.now(),satisfaction:"",extra:{wearMode:"today",tempC:temperature(getWeatherPack())}},...timeline]:[record,...favorites];
+    if(!saveJson(today?K.TIMELINE:K.FAVORITES,next)){alert("無法儲存，請確認本機空間。");return;}
+    if(today)setTimeline(next);else setFavorites(next);
+  }
   function startMixFromCloset(items,fromAnchor=false) {
     if(!fromAnchor)setAnchorSession(null);
     setPickForSpin(false);
@@ -3229,6 +3236,11 @@ return (
           <Statistics items={closetSafe} timeline={timeline} getIds={getOutfitItemIds}/>
           <WearReview items={closetSafe} timeline={timeline} getIds={getOutfitItemIds} choose={item=>startMixFromCloset([item])}/>
         </>}
+        {tab==="today"&&<Daily closet={closetSafe} pool={closetFiltered} weather={getWeatherPack()} profile={profile} prefs={localPrefs} open={setTab}
+          savedIds={favorites.map(f=>getOutfitItemIds(f.outfit))}
+          wornIds={timeline.filter(t=>t.woreAt&&Math.floor((Number(t.woreAt)+28800000)/86400000)===Math.floor((Date.now()+28800000)/86400000)).map(t=>getOutfitItemIds(t.outfit))}
+          save={saveDaily} feedback={{notes,commit:commitLearning,uid}}
+          tryOn={items=>{setFlatMode(false);setTrySubject({model:"male",person:""});setTryLook(null);startMixFromCloset(items);}}/>}
         {tab === "closet" && renderCloset()}
         {tab === "spin" && <Turntable
           hasOutfit={getMixSelectedIds().length>0}

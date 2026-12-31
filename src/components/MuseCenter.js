@@ -8,6 +8,13 @@ export const assignment = `請用我已配對的私人衣櫥連接器，建立�
 4. POST JSON 範本（替換 revision、來源原文永久網址及全部示例文字）
 {"action":"record","revision":0,"group":"lessons","source":"https://example.org/post","fields":{"type":"tutorial","text":"男裝重點、適用場合和天氣、比例及配色理由","aiSummary":{"tags":["日系"],"do":["直筒長褲"],"dont":["厚大衣"],"pieces":["白色短袖","卡其褲"]}}}
 result=pending 代表等我在網站核准，learned 才是自動收錄。遇錯誤不要重複送出。最後列出各平台實際讀取結果、來源、待審與收錄筆數。不要向我索取管理碼或聊天中的憑證。`;
+const dailyTask = `請更新既有「每日男性穿搭自主學習」背景任務，不要重複建立。保留每天台灣時間 07:00 搜尋、教材送審與隱私規則，新增以下每日穿搭交付步驟，現在也請先試送今天的推薦。
+只使用已配對的私人衣櫥連接器，安全憑證庫注入 Bearer，僅限 https://wardrobe-clean.vercel.app/api/wardrobe ，禁止重新導向。每天完成教材後重新 GET。若 dailyEnabled 不為 true 或 management.mode 為 read，請回報並停止送出穿搭。若 daily 已有今天的資料，直接附連結，勿重送。
+根據台灣當日體感、所在地、已分享的身形與回饋，從 items 挑 3 套不同的男性穿搭。冷天選保暖長袖、厚長褲和保暖外套，熱天以短袖與輕薄下身為主，不選厚外套。每套包含上衣、下著，盡可能配鞋包，單一類別不重複。只用衣櫥真實 id。無法湊滿可送 1 或 2 套，沒有合適衣物就說明。不傳私人資料給外部網站。
+我授權每日一次在同一端點 POST 展示用推薦草稿，無須另問。替換範例的日期為台灣當天 YYYY-MM-DD、revision 為最新值、ids 為實際編號，將所有穿搭放在同一個 looks 陣列。
+{"action":"daily","revision":0,"date":"YYYY-MM-DD","looks":[{"title":"日系通勤","reason":"用繁體中文簡述適合天氣、配色和版型的理由","ids":["上衣ID","下著ID","鞋子ID"]}]}
+只有 result=published 才算送達。409 或其他錯誤停止並回報，不重送、不透過其他操作寫入。禁止更動衣物、個人資料、收藏、日曆與設定。每日訊息附上「開啟今日穿搭」https://wardrobe-clean.vercel.app/?view=today ，連結不得夾帶憑證或私人資訊。請確認既有排程是否已更新並回報本次結果。
+`;
 const modes = { read: "唯讀", review: "逐筆審核", learn: "自動收錄男裝教材" };
 const statuses = {
   approved: "已核准",
@@ -61,6 +68,16 @@ export default function MuseCenter({ snapshot, act }) {
     history = [],
   } = snapshot?.management || {};
   const ids = queue.filter((p) => selected.includes(p.id)).map((p) => p.id);
+  const [showDaily, setShowDaily] = useState(false);
+  async function copyDaily() {
+    try {
+      await navigator.clipboard.writeText(dailyTask);
+      setMsg("已複製，請貼到 Muse 更新原本的每日任務。");
+    } catch {
+      setShowDaily(true);
+      setMsg("請長按每日推薦指令，全選並複製。");
+    }
+  }
   async function copy() {
     try {
       await navigator.clipboard.writeText(assignment);
@@ -84,6 +101,44 @@ export default function MuseCenter({ snapshot, act }) {
   return (
     <section className="mc">
       <strong>Muse 管理中心</strong>
+      <strong>今日穿搭 · {snapshot?.dailyEnabled ? "已開啟" : "未開啟"}</strong>
+      <small>
+        允許 Muse
+        每日送出最多三套展示草稿。衣櫥變更仍依原權限審核。此瀏覽器會保留僅可讀取推薦的連線碼，換裝置重新開啟會停用舊碼。
+      </small>
+      {snapshot && (
+        <button
+          className="solid"
+          onClick={() => {
+            if (
+              window.confirm("在這個瀏覽器開啟每日推薦？請只在私人裝置使用。")
+            )
+              act({ action: "dailyAccess", enable: true });
+          }}
+        >
+          {snapshot.dailyEnabled ? "重新連結每日推薦" : "開啟每日推薦"}
+        </button>
+      )}
+      {snapshot?.dailyEnabled && (
+        <button
+          onClick={() => {
+            if (window.confirm("停止接收並停用每日推薦讀取碼？"))
+              act({ action: "dailyAccess", enable: false });
+          }}
+        >
+          停止每日推薦
+        </button>
+      )}
+      <button onClick={copyDaily}>複製每日推薦指令</button>
+      {showDaily && (
+        <textarea
+          rows={6}
+          readOnly
+          aria-label="每日推薦指令"
+          value={dailyTask}
+          onFocus={(e) => e.target.select()}
+        />
+      )}
       <small>每日男裝研究 · Instagram、Threads 與公開網站</small>
       <button className="solid" onClick={copy}>
         複製男裝學習指令

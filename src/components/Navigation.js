@@ -1,6 +1,7 @@
-import {SavedLook} from "./TryOn";
+import { SavedLook } from "./TryOn";
 import React, { useState } from "react";
 import {
+  Sun,
   BookHeart,
   BookOpen,
   ChartNoAxesColumn,
@@ -16,10 +17,11 @@ import {
 import { Hanger } from "./Collection";
 
 const links = [
+  ["today", "今日", Sun],
   ["closet", "衣櫥", Shirt],
   ["mix", "搭配", Layers],
   ["stylist", "造型師", Sparkles],
-  ["academy","學習", BookOpen],
+  ["academy", "學習", BookOpen],
   ["hub", "穿搭誌", BookHeart],
   ["stats", "統計", ChartNoAxesColumn],
 ];
@@ -164,7 +166,11 @@ export function Week({ entries, itemsFor, render }) {
               >
                 <small>{"一二三四五六日"[i]}</small>
                 {d.getDate()}
-                {entry?.lookId ? <SavedLook small id={entry.lookId}/> : pic && <img src={pic} alt="穿搭紀錄" />}
+                {entry?.lookId ? (
+                  <SavedLook small id={entry.lookId} />
+                ) : (
+                  pic && <img src={pic} alt="穿搭紀錄" />
+                )}
               </button>
             );
           })}

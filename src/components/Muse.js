@@ -129,6 +129,10 @@ export default function Muse({
         tell(
           result.token ? "新憑證已產生，舊憑證已失效。" : "已撤銷 Muse 權限。",
         );
+        localStorage.removeItem("wg_daily_reader");
+        inspect((prev) =>
+          prev ? { ...prev, paired: result.paired, dailyEnabled: false } : null,
+        );
         if (result.token) await copySecret(result.token);
         return;
       }
@@ -279,7 +283,15 @@ export default function Muse({
     lock.current = true;
     wait(true);
     try {
-      inspect(await call(active, { ...body, revision: snapshot.revision }));
+      const response = await call(active, {
+        ...body,
+        revision: snapshot.revision,
+      });
+      if (body.action === "dailyAccess") {
+        if (response.token)
+          localStorage.setItem("wg_daily_reader", response.token);
+        else localStorage.removeItem("wg_daily_reader");
+      } else inspect(response);
     } catch (e) {
       tell("操作未完成，請立即同步後再確認。" + e.message);
       return;

@@ -78,7 +78,10 @@ export async function call(key, body) {
       cache: "no-store",
     });
     const result = await response.json();
-    if (!response.ok) throw Error(result.error || "同步失敗");
+    if (!response.ok)
+      throw Object.assign(Error(result.error || "同步失敗"), {
+        status: response.status,
+      });
     return result;
   } finally {
     clearTimeout(timer);

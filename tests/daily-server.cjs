@@ -49,4 +49,10 @@ http
     res.statusCode = 404;
     res.end();
   })
-  .listen(3181, "127.0.0.1");
+  .listen(process.env.DEVICE_TEST ? 3182 : 3181, "127.0.0.1");
+if(process.env.DEVICE_TEST){
+  http.createServer((req,res)=>{
+    res.setHeader("Content-Type","text/html");
+    res.end('<iframe width="375" height="820" src="http://127.0.0.1:3182/"></iframe>');
+  }).listen(3179,"127.0.0.1");
+}

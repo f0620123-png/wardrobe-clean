@@ -1,3 +1,4 @@
+const devices = require("./devices.cjs");
 const daily = require("./daily.cjs");
 const review = require("./review.cjs");
 const {
@@ -69,9 +70,11 @@ function wardrobe(db, owner) {
     res.setHeader("Cache-Control", "private, no-store");
     const fail = (status, error) => res.status(status).json({ error });
     if (!owner) return fail(503, "尚未設定管理碼");
-    const key = /^Bearer ([a-f0-9]{64})$/.exec(
-      req.headers.authorization || "",
-    )?.[1];
+    const claiming =
+      req.method === "POST" && req.body?.action === "deviceClaim";
+    const key = claiming
+      ? /^Bearer ([a-f0-9]{32})$/.exec(req.headers.authorization || "")?.[1]
+      : /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization || "")?.[1];
     if (!key) return fail(401, "需要連線碼");
     const admin = hash(key) === owner;
     const actionName = req.method === "POST" ? req.body?.action : null;
@@ -79,6 +82,8 @@ function wardrobe(db, owner) {
     let uploaded;
     let stage = "access-read";
     try {
+      if (devices.actions.includes(actionName))
+        return await devices.manage(db, key, admin, req.body, res);
       if (managing && !admin) return fail(403, "需要網站管理權限");
       const access = await db.read("access");
       if (actionName === "dailyAccess") {
@@ -125,13 +130,28 @@ function wardrobe(db, owner) {
         return res
           .status(200)
           .json({ daily: daily.read(state), enabled: !!access?.state.reader });
-      if (!admin && hash(key) !== agent)
+      const device =
+        !admin && hash(key) !== agent && (await devices.lookup(db, key)).device;
+      if (device && req.method === "GET" && req.query?.daily === "1")
+        return res
+          .status(200)
+          .json({ daily: daily.read(state), enabled: !!access?.state.reader });
+      if (!admin && !device && hash(key) !== agent)
         return fail(401, "連線碼不正確或已撤銷");
+      if ((device || admin) && actionName === "previews")
+        return await devices.previews(db, state, req.body.ids, res);
+      if (
+        device &&
+        req.method !== "GET" &&
+        !["deviceSync", "deviceImages"].includes(actionName)
+      )
+        return fail(403, "配對裝置沒有此權限");
       const send = (extra) =>
         res.status(200).json({
           revision: state.revision,
           items: state.items,
           paired: !!agent,
+          device: !!device,
           ...shareData(state),
           daily: daily.read(state),
           dailyEnabled: !!access?.state.reader,
@@ -145,6 +165,7 @@ function wardrobe(db, owner) {
       const { revision, action, id, fields: patch, items } = req.body || {};
       if (
         !admin &&
+        !device &&
         (state.mode === "read" ||
           !["add", "update", "record", "daily"].includes(action))
       )
@@ -155,15 +176,37 @@ function wardrobe(db, owner) {
         return fail(403, "請先在管理中心開啟每日推薦");
       const previousPacks = packs(state);
       let result;
-      const original = admin
-        ? null
-        : structuredClone(
-            review.list(
-              state,
-              action === "record" ? req.body.group : "items",
-            ) || [],
-          );
-      if (action === "daily") {
+      const original =
+        admin || device
+          ? null
+          : structuredClone(
+              review.list(
+                state,
+                action === "record" ? req.body.group : "items",
+              ) || [],
+            );
+      if (device && action === "deviceSync") {
+        requireValid(
+          Array.isArray(items) &&
+            state.items.every((i) => items.some((j) => j.id === i.id)),
+        );
+        const shared = req.body.shared;
+        requireValid(
+          shared &&
+            JSON.stringify(Object.keys(shared).sort()) ===
+              JSON.stringify(Object.keys(state.shared || {}).sort()),
+        );
+        setSharing(state, { shared, photos: !!state.pictures });
+        state.items = items.map(item);
+      } else if (device && action === "deviceImages") {
+        requireValid(
+          Array.isArray(req.body.images) &&
+            req.body.images.every(
+              (x) => x.data && !Object.hasOwn(state.pictures || {}, x.id),
+            ),
+        );
+        uploaded = await addPhotos(db, state, req.body.images);
+      } else if (action === "daily") {
         daily.publish(state, req.body);
         result = "published";
       } else if (["mode", "approve", "reject", "undo"].includes(action)) {
@@ -199,7 +242,7 @@ function wardrobe(db, owner) {
       requireValid(
         new Set(state.items.map((i) => i.id)).size === state.items.length,
       );
-      if (!admin && action !== "daily")
+      if (!admin && !device && action !== "daily")
         result = review.propose(state, original, req.body);
       review.trim(state);
       prune(state);

@@ -1,3 +1,4 @@
+import { deviceKey } from "../lib/device";
 import React, { useEffect, useState, useMemo } from "react";
 import {
   Heart,
@@ -165,7 +166,9 @@ export default function Daily({
       const current = ++serial;
       setDate(day());
       const token =
-        localStorage.wg_daily_reader || sessionStorage.wg_owner_session;
+        deviceKey ||
+        localStorage.wg_daily_reader ||
+        sessionStorage.wg_owner_session;
       if (!token) {
         say("在設定開啟每日推薦，接收 Muse 的穿搭。");
         return;

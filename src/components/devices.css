@@ -1,0 +1,58 @@
+.devices {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 20px;
+  background: #f8f4ef;
+  margin: 14px 0;
+  overflow-wrap: anywhere;
+}
+.devices strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.devices input,
+.devices button {
+  min-width: 0;
+  border-radius: 24px;
+  width: 100%;
+  font-size: 15px;
+  padding: 12px;
+  border: 1px solid var(--line);
+}
+.devices button:not(.solid) {
+  background: white;
+}
+.devices small,
+.devices div {
+  font-size: 14px;
+  color: #67574f;
+  line-height: 1.6;
+}
+.device-status {
+  display: block;
+  margin: 10px auto;
+  text-align: center;
+  font-size: 13px;
+  color: var(--cocoa);
+}
+@media (max-width: 900px) {
+  .space-frame .mast nav {
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    padding: 3px;
+  }
+  .space-frame .mast nav button {
+    padding: 6px 0;
+  }
+  .space-frame.wardrobe-shell {
+    padding-bottom: calc(176px + env(safe-area-inset-bottom));
+  }
+  .space-frame .sheet,
+  .space-frame .item-sheet {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
+    max-height: 85dvh;
+  }
+}

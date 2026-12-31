@@ -1,3 +1,5 @@
+let volatile;
+export function useVolatileImages(){volatile=new Map()}
 const DB_NAME = "wardrobe_db";
 const STORE_NAME = "images";
 const INDEX = "catalog:v1";
@@ -40,16 +42,19 @@ function writeImage(store, {id, image, original}) {
 }
 
 export function saveFullImage(id, image, original = null) {
+  if(volatile){volatile.set(id,image);return;}
   return transaction("readwrite", store => writeImage(store, {id, image, original}));
 }
 
 export async function loadFullImage(id) {
+  if(volatile)return volatile.get(id);
   let request;
   await transaction("readonly", store => { request = store.get(id); });
   return request.result;
 }
 
 export function deleteFullImage(id) {
+  if(volatile){volatile.delete(id);return;}
   return transaction("readwrite", store => writeImage(store, {id}));
 }
 

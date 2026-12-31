@@ -1,3 +1,7 @@
+import {deviceKey,embedded,bootstrap,forget,memory,slot,temporary} from "./lib/device";
+import {useVolatileImages} from "./db";
+import {call as deviceCall} from "./lib/muse";
+import {Devices} from "./components/Devices";
 import Daily from "./components/Daily";
 import Muse from "./components/Muse";
 import Academy,{Feedback} from "./stylist/Academy";
@@ -70,6 +74,7 @@ function uid() {
 
 function loadJson(key, fallback) {
   try {
+    if(deviceKey)return memory.get(key)??fallback;
     const raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
@@ -80,6 +85,7 @@ function loadJson(key, fallback) {
 // 優化：LocalStorage 防爆機制
 function saveJson(key, value) {
   try {
+    if(deviceKey){memory.set(key,value);return true;}
     localStorage.setItem(key, JSON.stringify(value));
     return true;
   } catch (e) {
@@ -430,22 +436,45 @@ function SectionTitle({ title, right }) {
  * ===========
  */
 export default function App() {
+  const [connection,reconnect]=useState(deviceKey);
+  useEffect(()=>{
+    const connect=()=>{setError("");setInitial(null);reconnect(deviceKey);};
+    window.addEventListener("private-wardrobe-connected",connect);
+    return()=>window.removeEventListener("private-wardrobe-connected",connect);
+  },[]);
+  const [progress,setProgress]=useState("正在讀取衣櫥…");
+  useEffect(()=>{
+    if(!deviceKey)return;
+    const check=()=>{
+      if(!temporary&&localStorage.getItem(slot)!==deviceKey){window.location.reload();return}
+      if(document.hidden)return;
+      deviceCall(deviceKey,{action:"deviceCheck"}).catch(err=>{if(err.status===401)forget()})
+    };
+    const timer=setInterval(check,30000);
+    window.addEventListener("pageshow",check);document.addEventListener("visibilitychange",check);
+    return()=>{clearInterval(timer);window.removeEventListener("pageshow",check);document.removeEventListener("visibilitychange",check)}
+  },[connection]);
   const [initial,setInitial]=useState(null);
   const [error,setError]=useState("");
   useEffect(()=>{
+    if(deviceKey){
+      useVolatileImages();
+      bootstrap(normalizeItem,setProgress).then(setInitial).catch(err=>{if(err.status===401)forget();else setError(storageError(err))});
+      return;
+    }
     readCatalog(K.CLOSET)
       .then(data=>setInitial({...data, rows:data.rows.map(normalizeItem)}))
       .catch(err=>setError(storageError(err)));
-  },[]);
+  },[connection]);
   if (!initial) return <main style={{padding:24}}>
-    {error ? <><p role="alert">無法開啟衣櫥。{error}</p>
-      <button style={styles.btn} onClick={()=>window.location.reload()}>重新讀取</button></> : "正在讀取衣櫥…"}
+    {error&&embedded&&!deviceKey ? <><h1>我的電子衣櫃</h1><p>此視窗無法開啟本機資料庫，請直接配對私人衣櫥。</p><Devices/></>:error ? <><p role="alert">無法開啟衣櫥。{error}</p>
+      <button style={styles.btn} onClick={()=>window.location.reload()}>重新讀取</button>{deviceKey?<button onClick={forget}>返回本機衣櫥</button>:<Devices/>}</> : progress}
   </main>;
   return <Wardrobe initial={initial}/>;
 }
 
 function Wardrobe({initial}) {
-  const [tab, setTab] = useState(typeof window !== "undefined" && window.location.protocol === "file:" ? "spin" : (new URLSearchParams(window.location.search).get("view")==="today"||localStorage.wg_daily_reader)?"today":"closet");
+  const [tab, setTab] = useState(typeof window !== "undefined" && window.location.protocol === "file:" ? "spin" : (new URLSearchParams(window.location.search).get("view")==="today"||(!deviceKey&&localStorage.wg_daily_reader))?"today":"closet");
   const [academyTab,setAcademyTab]=useState(0);
   const [hubSub, setHubSub] = useState("favorites");
 
@@ -488,6 +517,11 @@ function Wardrobe({initial}) {
   const [catalog, setCatalog] = useState(initial);
   const closet = catalog.rows;
   async function saveCloset(rows, photos = [], previous = catalog) {
+    if(deviceKey){
+      if(photos.some(p=>previous.rows.some(r=>r.id===p.id&&r.image)))throw Error("請回主裝置編輯現有照片。");
+      const saved={rows,revision:previous.revision+1};
+      setCatalog(saved);return saved;
+    }
     const saved = await commitCatalog(previous, rows, photos, K.CLOSET);
     setCatalog(saved);
     return saved;
@@ -566,6 +600,7 @@ function Wardrobe({initial}) {
       const {id,tone,contrast,...body}=changes.profile[0];
       writes.push([K.PROFILE,body,setProfile],["wg_local_style_v1",{tone,contrast},setStyPrefs]);
     }
+    if(deviceKey){for(const [,value,set] of writes)set(value);return;}
     const previous=writes.map(([k])=>[k,localStorage.getItem(k)]);
     try{for(const [k,value] of writes)localStorage.setItem(k,JSON.stringify(value));}
     catch(err){
@@ -1077,6 +1112,7 @@ function Wardrobe({initial}) {
 
   // 刪除衣物時，同步刪除大圖
   async function handleDeleteItem(id) {
+    if(deviceKey){alert("請在主裝置刪除衣物。");return;}
     if (!window.confirm("確定刪除此衣物？")) return;
     try { await saveCloset(closet.filter(x=>x.id!==id)); }
     catch(err) { alert(storageError(err)); return; }
@@ -2722,7 +2758,7 @@ function Wardrobe({initial}) {
     return (
       <div style={{ padding: contentPad }}>
         <header className="page-heading"><h1>設定</h1><small>{version?.appVersion} {version?.git?.commit?.slice(0,7)}</small></header>
-        <BackupPanel catalog={catalog} styles={styles}/>
+        {!deviceKey&&<BackupPanel catalog={catalog} styles={styles}/>}
         <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: isPhone ? "1fr" : "1.2fr 1fr", gap: 12 }}>
           <div style={styles.card}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
@@ -3052,7 +3088,7 @@ async function onPickFilesBatch(files) {
 
 return (
   <ErrorBoundary>
-  <div className="wardrobe-shell">
+  <div className={"wardrobe-shell"+(embedded?" space-frame":"")}>
       <Navigation tab={tab} go={key=>{if(key==="academy")setAcademyTab(0);setAddOpen(false); setTab(key);}}
         disabled={loading || batchProgress?.running} city={location==="全部"?"全部地點":location}
         temperature={weather?.now?.tempC}>{weatherMenu()}</Navigation>
@@ -3261,7 +3297,7 @@ return (
           stylist={()=>{setAnchorSession(null);setStyTurn(0);setTab("stylist");window.scrollTo(0,0);}}
           hasKey={!!geminiKey} busy={loading} setBusy={setLoading}/></div>}
         {tab === "hub" && <HubPage />}
-        <Muse data={museData} receive={receiveMuse} visible={tab==="settings"} catalog={catalog} save={saveCloset} blocked={loading||batchProgress?.running||addOpen||!!editDraft}/>
+        <Muse normalize={normalizeItem} data={museData} receive={receiveMuse} visible={tab==="settings"} catalog={catalog} save={saveCloset} blocked={loading||batchProgress?.running||addOpen||!!editDraft}/>
         {tab === "settings" && SettingsPage()}
       </div>
 

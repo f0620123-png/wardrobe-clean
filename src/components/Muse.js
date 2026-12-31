@@ -1,3 +1,13 @@
+import { Devices } from "./Devices";
+import {
+  deviceKey,
+  deviceMetadata,
+  download,
+  forget,
+  remember,
+  enabled,
+  embedded,
+} from "../lib/device";
 import MuseCenter from "./MuseCenter";
 import React, { useState, useEffect, useRef } from "react";
 import { metadata, merge, applyItems, call } from "../lib/muse";
@@ -41,6 +51,7 @@ const describe = (i) =>
         .join(" · ")
     : "已刪除";
 export default function Muse({
+  normalize,
   visible,
   catalog,
   save,
@@ -50,7 +61,9 @@ export default function Muse({
 }) {
   const [active, enable] = useState(() => {
     try {
-      return sessionStorage.getItem(sessionKey) || "";
+      return (
+        deviceKey || (embedded ? "" : sessionStorage.getItem(sessionKey)) || ""
+      );
     } catch {
       return "";
     }
@@ -62,7 +75,9 @@ export default function Muse({
     [pending, setPending] = useState(null),
     [choices, choose] = useState({});
   const [snapshot, inspect] = useState(null);
-  const [last, stamp] = useState(() => stored(lastKey, null));
+  const [last, stamp] = useState(() =>
+    deviceKey ? null : stored(lastKey, null),
+  );
   const [draft, select] = useState(null);
   const [failed, fail] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -148,9 +163,17 @@ export default function Muse({
       tell("正在同步…");
       let remote = await call(key);
       inspect(remote);
-      const scopes =
-        requested ??
-        stored(consentKey, []).filter((k) => remote.sharing?.includes(k));
+      if (
+        deviceKey &&
+        JSON.stringify(remote.sharing) !== JSON.stringify(enabled)
+      ) {
+        window.location.reload();
+        return;
+      }
+      const scopes = deviceKey
+        ? remote.sharing
+        : (requested ??
+          stored(consentKey, []).filter((k) => remote.sharing?.includes(k)));
       const baseline = (await loadFullImage(baseExtras)) || {};
       const selected =
         manual &&
@@ -161,7 +184,9 @@ export default function Muse({
           : {};
       const extras = sharedPlan(data, baseline, remote, scopes, selected);
       const base = (await loadFullImage(baseKey)) || [];
-      const current = catalog.rows.map(metadata);
+      const current = deviceKey
+        ? deviceMetadata(catalog.rows, base, normalize)
+        : catalog.rows.map(metadata);
       const plan = merge(base, current, remote.items, selected);
       plan.conflicts.push(...extras.conflicts);
       plan.removed.push(...extras.removed);
@@ -177,6 +202,7 @@ export default function Muse({
         return;
       }
       if (
+        !deviceKey &&
         plan.removed.length &&
         (!manual ||
           !window.confirm(
@@ -204,20 +230,25 @@ export default function Muse({
       guard();
       if (plan.push || changed)
         remote = await call(key, {
-          action: "sync",
+          action: deviceKey ? "deviceSync" : "sync",
           revision: remote.revision,
           items: plan.items,
-          ...(changed ? { shared, photos } : {}),
+          ...(changed || deviceKey ? { shared, photos } : {}),
         });
       if (requested) {
         localStorage.setItem(consentKey, JSON.stringify(scopes));
         select(null);
       }
       guard();
-      const rows = plan.pull
+      let rows = plan.pull
         ? applyItems(catalog.rows, plan.items)
         : catalog.rows;
-      if (plan.pull) await save(rows, [], catalog);
+      if (scopes.includes("photos")) {
+        rows = await download(key, remote, rows, tell, !!deviceKey);
+        guard();
+      }
+      if (deviceKey) remember(remote);
+      if (rows !== catalog.rows) await save(rows, [], catalog);
       if (plan.push || plan.pull || !base.length)
         await saveFullImage(baseKey, plan.items);
       if (Object.keys(extras.changes).length) {
@@ -231,15 +262,16 @@ export default function Muse({
         remote = await uploadPhotos(
           key,
           remote,
-          rows,
+          deviceKey ? rows.filter((r) => !remote.photos?.[r.id]) : rows,
           photoCache.current,
           tell,
+          !!deviceKey,
         );
       const stats = totals(remote);
       inspect(remote);
       stamp(stats);
       try {
-        localStorage.setItem(lastKey, JSON.stringify(stats));
+        if (!deviceKey) localStorage.setItem(lastKey, JSON.stringify(stats));
       } catch {}
       fail(false);
       setRetry(0);
@@ -247,7 +279,7 @@ export default function Muse({
       choose({});
       enable(key);
       type("");
-      sessionStorage.setItem(sessionKey, key);
+      if (!deviceKey) sessionStorage.setItem(sessionKey, key);
       tell(
         "同步完成 · " +
           plan.items.length +
@@ -256,6 +288,10 @@ export default function Muse({
           (remote.paired ? " · 已發行連線碼" : ""),
       );
     } catch (e) {
+      if (deviceKey && e.status === 401) {
+        forget();
+        return;
+      }
       if (action === "sync") {
         fail(true);
         setRetry((n) => (manual ? 1 : Math.min(n + 1, 4)));
@@ -331,8 +367,10 @@ export default function Muse({
       if (document.visibilityState === "visible") latest.current();
     };
     const timer = setTimeout(check, 1800);
+    const poll = deviceKey ? setInterval(check, 60000) : null;
     document.addEventListener("visibilitychange", check);
     return () => {
+      clearInterval(poll);
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", check);
     };
@@ -346,30 +384,45 @@ export default function Muse({
       setFallback("");
     }
   }, [visible]);
-  if (!visible) return null;
+  if (!visible)
+    return deviceKey ? (
+      <small className="device-status" role="status">
+        {failed || pending
+          ? message + " · 請至設定查看"
+          : busy
+            ? "同步中…"
+            : "私人衣櫥 · " + (message || "已連結")}
+      </small>
+    ) : null;
+  if (embedded && !deviceKey) return <Devices />;
   return (
     <fieldset disabled={busy || blocked} className="muse-settings">
-      <strong>Muse 雙向同步</strong>
-      <small>
-        將衣櫥單品的名稱、分類、地點、顏色與衣物特徵同步到私人 Vercel
-        儲存空間。預設只同步單品文字。第一次同步前建議先備份。
-      </small>
-      {!active && (
-        <input
-          type="password"
-          autoComplete="off"
-          aria-label="網站管理碼"
-          placeholder="貼上網站管理碼，請勿交給 Muse"
-          value={input}
-          onChange={(e) => type(e.target.value)}
-        />
+      <Devices owner={active} />
+      {!deviceKey && (
+        <>
+          <strong>Muse 雙向同步</strong>
+          <small>
+            將衣櫥單品的名稱、分類、地點、顏色與衣物特徵同步到私人 Vercel
+            儲存空間。預設只同步單品文字。第一次同步前建議先備份。
+          </small>
+          {!active && (
+            <input
+              type="password"
+              autoComplete="off"
+              aria-label="網站管理碼"
+              placeholder="貼上網站管理碼，請勿交給 Muse"
+              value={input}
+              onChange={(e) => type(e.target.value)}
+            />
+          )}
+          <fieldset
+            style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+            disabled={!!draft || !!pending}
+          >
+            <MuseCenter snapshot={active ? snapshot : null} act={manage} />
+          </fieldset>
+        </>
       )}
-      <fieldset
-        style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-        disabled={!!draft || !!pending}
-      >
-        <MuseCenter snapshot={active ? snapshot : null} act={manage} />
-      </fieldset>
       {last && (
         <div className="muse-stats">
           <small>
@@ -386,7 +439,7 @@ export default function Muse({
           </div>
         </div>
       )}
-      {active && (
+      {!deviceKey && active && (
         <div className="muse-options">
           <strong>分享給 Muse</strong>
           <small>
@@ -481,75 +534,83 @@ export default function Muse({
       {failed && active && !draft && retry > 0 && retry <= 3 && (
         <small>將自動重試（第 {retry} 次，共 3 次）</small>
       )}
-      <strong>1 · Muse 對話</strong>
-      <small>配對指令不含憑證。已取得 Muse 安全輸入頁面可跳過此步。</small>
-      <button onClick={copyPairing}>複製配對指令</button>
-      {copyStatus && <small role="status">{copyStatus}</small>}
-      {fallback === "instruction" && (
-        <textarea
-          aria-label="Muse 配對指令"
-          readOnly
-          value={instruction}
-          rows={5}
-          onFocus={(e) => e.target.select()}
-        />
-      )}
-      <strong>2 · Muse 安全憑證頁面</strong>
-      <small>
-        {!active ? "請先輸入網站管理碼並啟用同步。" : ""}
-        若曾在聊天貼過舊碼，請換發新碼。只將新碼貼到 Muse 官方安全頁面的 Token
-        欄，不要貼進對話或提供網站管理碼。
-      </small>
-      <button className="solid" disabled={!active} onClick={() => run("pair")}>
-        換發並複製新憑證
-      </button>
-      {active && token && (
+      {!deviceKey && (
         <>
-          <small>離開設定後無法再次複製這組憑證。請先完成貼上。</small>
-          <button onClick={() => copySecret(token)}>複製新憑證</button>
-          {secretStatus && <small role="status">{secretStatus}</small>}
-          {fallback === "secret" && (
-            <input
-              type="password"
-              aria-label="Muse 安全頁面專用憑證"
-              autoComplete="off"
+          <strong>1 · Muse 對話</strong>
+          <small>配對指令不含憑證。已取得 Muse 安全輸入頁面可跳過此步。</small>
+          <button onClick={copyPairing}>複製配對指令</button>
+          {copyStatus && <small role="status">{copyStatus}</small>}
+          {fallback === "instruction" && (
+            <textarea
+              aria-label="Muse 配對指令"
               readOnly
-              value={token}
+              value={instruction}
+              rows={5}
               onFocus={(e) => e.target.select()}
             />
           )}
-          <button
-            onClick={() => {
-              show("");
-              setSecretStatus("");
-              setFallback("");
-            }}
-          >
-            已貼上，清除此頁的憑證
-          </button>
-        </>
-      )}
-      {active && (
-        <>
+          <strong>2 · Muse 安全憑證頁面</strong>
           <small>
-            此分頁修改衣櫥後及回到分頁時自動同步。關閉分頁後可能需要重新輸入管理碼。停止同步不會撤銷
-            Muse 的權限。
+            {!active ? "請先輸入網站管理碼並啟用同步。" : ""}
+            若曾在聊天貼過舊碼，請換發新碼。只將新碼貼到 Muse 官方安全頁面的
+            Token 欄，不要貼進對話或提供網站管理碼。
           </small>
-          <button onClick={() => run("revoke")}>撤銷 Muse 權限</button>
           <button
-            onClick={() => {
-              sessionStorage.removeItem(sessionKey);
-              enable("");
-              select(null);
-              fail(false);
-              setRetry(0);
-              show("");
-              setPending(null);
-              tell("已停止本分頁同步。");
-            }}
+            className="solid"
+            disabled={!active}
+            onClick={() => run("pair")}
           >
-            停止本分頁同步
+            換發並複製新憑證
           </button>
+          {active && token && (
+            <>
+              <small>離開設定後無法再次複製這組憑證。請先完成貼上。</small>
+              <button onClick={() => copySecret(token)}>複製新憑證</button>
+              {secretStatus && <small role="status">{secretStatus}</small>}
+              {fallback === "secret" && (
+                <input
+                  type="password"
+                  aria-label="Muse 安全頁面專用憑證"
+                  autoComplete="off"
+                  readOnly
+                  value={token}
+                  onFocus={(e) => e.target.select()}
+                />
+              )}
+              <button
+                onClick={() => {
+                  show("");
+                  setSecretStatus("");
+                  setFallback("");
+                }}
+              >
+                已貼上，清除此頁的憑證
+              </button>
+            </>
+          )}
+          {active && (
+            <>
+              <small>
+                此分頁修改衣櫥後及回到分頁時自動同步。關閉分頁後可能需要重新輸入管理碼。停止同步不會撤銷
+                Muse 的權限。
+              </small>
+              <button onClick={() => run("revoke")}>撤銷 Muse 權限</button>
+              <button
+                onClick={() => {
+                  sessionStorage.removeItem(sessionKey);
+                  enable("");
+                  select(null);
+                  fail(false);
+                  setRetry(0);
+                  show("");
+                  setPending(null);
+                  tell("已停止本分頁同步。");
+                }}
+              >
+                停止本分頁同步
+              </button>
+            </>
+          )}
         </>
       )}
     </fieldset>

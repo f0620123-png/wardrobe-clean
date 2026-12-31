@@ -1,11 +1,13 @@
 import { get, put, del } from "@vercel/blob";
 import { wardrobe } from "../server/wardrobe.cjs";
 const path = (kind) =>
-  kind?.startsWith("photos/")
-    ? "wardrobe/" + kind + ".json"
-    : kind === "access"
-      ? "wardrobe/access-v1.json"
-      : "wardrobe/v1.json";
+  kind === "devices"
+    ? "wardrobe/devices-v1.json"
+    : kind?.startsWith("photos/")
+      ? "wardrobe/" + kind + ".json"
+      : kind === "access"
+        ? "wardrobe/access-v1.json"
+        : "wardrobe/v1.json";
 export default wardrobe(
   {
     async read(kind) {

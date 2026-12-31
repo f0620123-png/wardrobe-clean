@@ -59,7 +59,14 @@ async function preview(src) {
   canvas.width = 0;
   return url;
 }
-export async function uploadPhotos(key, remote, rows, cache, progress) {
+export async function uploadPhotos(
+  key,
+  remote,
+  rows,
+  cache,
+  progress,
+  device = false,
+) {
   const photos = rows.filter((r) => r.image);
   let batch = [],
     size = 0;
@@ -67,7 +74,7 @@ export async function uploadPhotos(key, remote, rows, cache, progress) {
   async function flush() {
     if (!batch.length) return;
     remote = await call(key, {
-      action: "images",
+      action: device ? "deviceImages" : "images",
       revision: remote.revision,
       images: batch,
     });

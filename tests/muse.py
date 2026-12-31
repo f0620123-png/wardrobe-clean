@@ -28,32 +28,36 @@ with sync_playwright() as p:
     tap("設定")
     copy=page.get_by_role("button",name="複製配對指令",exact=True)
     copy.wait_for()
-    assert copy.is_disabled()
+    assert copy.is_enabled()
+    assert page.get_by_role("button",name="換發並複製新憑證").is_disabled()
     page.get_by_label("網站管理碼").fill("b"*64)
     tap("同意並啟用同步")
     page.get_by_text("同步完成",exact=False).first.wait_for()
     assert state["items"][0]["name"]=="長褲" and 'image' not in state['items'][0] and 'notes' not in state['items'][0]
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.on("dialog",lambda d:d.accept())
-    copy.click()
-    page.get_by_label("Muse 配對指令").wait_for()
-    assert "a"*64 in page.get_by_label("Muse 配對指令").input_value()
-    assert copy.is_enabled()
     page.evaluate("""Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copied=text}}})""")
     copy.click()
-    page.get_by_text("已複製，請貼到自己的 Muse。").wait_for()
-    copied=page.evaluate("window.copied")
-    assert "a"*64 in copied and "b"*64 not in copied
+    page.get_by_text("已複製不含憑證",exact=False).wait_for()
+    prompt=page.evaluate("window.copied")
+    assert "a"*64 not in prompt and "b"*64 not in prompt and not state["paired"]
+    tap("換發並複製新憑證")
+    page.get_by_text("已複製新憑證",exact=False).wait_for()
+    assert page.evaluate("window.copied")=="a"*64
+    copy.click()
+    assert page.evaluate("window.copied")==prompt
     page.evaluate("()=>{navigator.clipboard.writeText=async()=>{throw Error('blocked')}}")
     copy.click()
-    page.get_by_text("瀏覽器未允許自動複製",exact=False).first.wait_for()
-    assert page.get_by_label("Muse 配對指令").evaluate("el=>el.selectionEnd-el.selectionStart===el.value.length")
+    assert page.get_by_label("Muse 配對指令").input_value()==prompt
+    tap("複製新憑證")
+    secret=page.get_by_label("Muse 安全頁面專用憑證")
+    assert secret.input_value()=="a"*64 and secret.get_attribute("type")=="password"
+    tap("已貼上，清除此頁的憑證")
+    assert not secret.count() and state['paired']
     tap("衣櫥")
     tap("設定")
     copy.wait_for()
-    assert copy.is_enabled() and not page.get_by_label("Muse 配對指令").count()
-    tap("產生 Muse 配對指令")
-    page.get_by_label("Muse 配對指令").wait_for()
+    assert not page.get_by_role("button",name="複製新憑證",exact=True).count()
     state['items'][0]['name']='黑色長褲'
     state['revision']+=1
     tap("立即同步")

@@ -28,13 +28,18 @@ test("only sync fields, keep originals, expose conflicting edits", () => {
 });
 test("agent permissions, race protection, add/update/delete and revoke", async () => {
   const admin = "b".repeat(64);
-  let snapshot;
+  let snapshot, access;
   const handle = wardrobe(
     {
-      async read() {
+      async read(kind) {
+        if (kind === "access") return structuredClone(access);
         return structuredClone(snapshot);
       },
-      async write(state, etag) {
+      async write(state, etag, kind) {
+        if (kind === "access") {
+          access = { state, etag: "test" };
+          return;
+        }
         if (snapshot?.etag !== etag)
           throw Object.assign(Error("race"), {
             name: "BlobPreconditionFailedError",
@@ -67,32 +72,70 @@ test("agent permissions, race protection, add/update/delete and revoke", async (
   await request("a".repeat(64), null, 401);
   await request(admin, { action: "sync", revision: 0, items: [item] });
   const { token } = await request(admin, { action: "pair", revision: 1 });
+  assert.equal(snapshot.state.revision, 1);
   const r = await request(token);
   assert.equal(r.items[0].image, undefined);
   assert.equal(r.agent, undefined);
-  await request(token, { revision: 2, action: "pair" }, 403);
-  await request(token, { revision: 2, action: "sync" }, 403);
-  await request(token, { revision: 2, action: "add", fields: item }, 400);
+  await request(token, { revision: 1, action: "pair" }, 403);
+  await request(token, { revision: 1, action: "sync" }, 403);
+  await request(token, { revision: 1, action: "add", fields: item }, 400);
   const a = await request(token, {
-    revision: 2,
+    revision: 1,
     action: "add",
     fields: { category: "下著", name: "長褲" },
   });
   const id = a.items[0].id;
   await request(
     token,
-    { revision: 2, action: "delete", id, confirm: true },
+    { revision: 1, action: "delete", id, confirm: true },
     409,
   );
   await request(token, {
-    revision: 3,
+    revision: 2,
     action: "update",
     id,
     fields: { name: "寬褲" },
   });
   assert.equal((await request(admin)).items[0].name, "寬褲");
-  await request(token, { revision: 4, action: "delete", id }, 400);
-  await request(token, { revision: 4, action: "delete", id, confirm: true });
-  await request(admin, { revision: 5, action: "revoke" });
+  await request(token, { revision: 3, action: "delete", id }, 400);
+  await request(token, { revision: 3, action: "delete", id, confirm: true });
+  await request(admin, { revision: 4, action: "revoke" });
   await request(token, null, 401);
+});
+
+test("pairing bypasses a failed catalog and never rewrites items", async () => {
+  const key = "f".repeat(64);
+  let access;
+  const handle = wardrobe(
+    {
+      read(kind) {
+        if (kind !== "access") throw Error("unavailable");
+        return access;
+      },
+      write(state, etag, kind) {
+        assert.equal(kind, "access");
+        access = { state, etag: "test" };
+      },
+    },
+    createHash("sha256").update(key).digest("hex"),
+  );
+  const result = await handle(
+    {
+      method: "POST",
+      headers: { authorization: "Bearer " + key },
+      body: { action: "pair" },
+    },
+    {
+      setHeader() {},
+      status(n) {
+        assert.equal(n, 200);
+        return this;
+      },
+      json(v) {
+        return v;
+      },
+    },
+  );
+  assert.equal(result.token.length, 64);
+  assert.notEqual(access.state.agent, result.token);
 });

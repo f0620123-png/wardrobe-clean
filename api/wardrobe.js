@@ -1,18 +1,24 @@
 import { get, put } from "@vercel/blob";
 import { wardrobe } from "../server/wardrobe.cjs";
-const path = "wardrobe/v1.json";
+const path = (kind) =>
+  kind === "access" ? "wardrobe/access-v1.json" : "wardrobe/v1.json";
 export default wardrobe(
   {
-    async read() {
-      const result = await get(path, { access: "private", useCache: false });
+    async read(kind) {
+      const result = await get(path(kind), {
+        access: "private",
+        useCache: false,
+        headers: { "accept-encoding": "identity" },
+      });
       if (!result) return null;
+      if (!result.blob.etag) throw Error("Missing revision");
       return {
         state: await new Response(result.stream).json(),
         etag: result.blob.etag,
       };
     },
-    async write(state, etag) {
-      await put(path, JSON.stringify(state), {
+    async write(state, etag, kind) {
+      await put(path(kind), JSON.stringify(state), {
         access: "private",
         addRandomSuffix: false,
         contentType: "application/json",

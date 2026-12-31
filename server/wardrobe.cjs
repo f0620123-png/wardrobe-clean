@@ -1,4 +1,4 @@
-const {createHash, randomUUID, randomBytes}=require("node:crypto");
+const { createHash, randomUUID, randomBytes } = require("node:crypto");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const fields = [
   "name",
@@ -63,20 +63,44 @@ function wardrobe(db, owner) {
     )?.[1];
     if (!key) return fail(401, "需要連線碼");
     const admin = hash(key) === owner;
+    const actionName = req.method === "POST" ? req.body?.action : null;
+    const managing = actionName === "pair" || actionName === "revoke";
+    let stage = "access-read";
     try {
+      if (managing && !admin) return fail(403, "需要網站管理權限");
+      const access = await db.read("access");
+      if (managing) {
+        // Pairing never rewrites the wardrobe or increments its revision.
+        const token =
+          actionName === "pair" ? randomBytes(32).toString("hex") : undefined;
+        if (req.body.onlyIfEmpty && access?.state.agent)
+          return fail(409, "已經有配對");
+        if (
+          req.body.onlyToken &&
+          access?.state.agent !== hash(req.body.onlyToken)
+        )
+          return fail(409, "配對已變動");
+        stage = "access-write";
+        await db.write(
+          { agent: token ? hash(token) : null },
+          access?.etag,
+          "access",
+        );
+        return res.status(200).json({ paired: !!token, token });
+      }
+      stage = "catalog-read";
       const saved = await db.read();
       const state = saved?.state || { revision: 0, items: [], agent: null };
-      if (!admin && hash(key) !== state.agent)
+      const agent = access ? access.state.agent : state.agent;
+      if (!admin && hash(key) !== agent)
         return fail(401, "連線碼不正確或已撤銷");
       const send = (extra) =>
-        res
-          .status(200)
-          .json({
-            revision: state.revision,
-            items: state.items,
-            paired: !!state.agent,
-            ...extra,
-          });
+        res.status(200).json({
+          revision: state.revision,
+          items: state.items,
+          paired: !!agent,
+          ...extra,
+        });
       if (req.method === "GET") return send();
       if (req.method !== "POST") return fail(405, "請使用 GET 或 POST");
       const { revision, action, id, fields: patch, items } = req.body || {};
@@ -84,12 +108,7 @@ function wardrobe(db, owner) {
         return fail(403, "需要網站管理權限");
       if (revision !== state.revision)
         return fail(409, "衣櫥已變動，請重新讀取後再試");
-      let token;
-      if (action === "pair") {
-        token = randomBytes(32).toString("hex");
-        state.agent = hash(token);
-      } else if (action === "revoke") state.agent = null;
-      else if (action === "sync") {
+      if (action === "sync") {
         requireValid(Array.isArray(items));
         state.items = items.map(item);
       } else if (["add", "update", "delete"].includes(action)) {
@@ -117,8 +136,10 @@ function wardrobe(db, owner) {
       if (Buffer.byteLength(JSON.stringify(state)) > 2500000)
         return fail(413, "單品資料超過同步容量");
       state.revision++;
+      stage = "catalog-write";
+      if (access) state.agent = null;
       await db.write(state, saved?.etag);
-      return send({ token });
+      return send();
     } catch (e) {
       if (e.message === "invalid")
         return fail(400, "請檢查單品名稱、類別、色碼與欄位");
@@ -127,7 +148,8 @@ function wardrobe(db, owner) {
         /already exists/i.test(e.message)
       )
         return fail(409, "其他裝置已更新，請重試");
-      return fail(503, "私有儲存暫時無法使用，請稍後重試");
+      console.error("wardrobe-storage", stage, e.name);
+      return fail(503, "私有儲存暫時無法使用，請稍後重試（" + stage + "）");
     }
   };
 }

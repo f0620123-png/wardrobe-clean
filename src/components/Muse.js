@@ -43,14 +43,22 @@ export default function Muse({ visible, catalog, save, blocked }) {
   const lock = useRef(false);
   const command = useRef(null);
   const [copyStatus, setCopyStatus] = useState("");
-  async function copyPairing() {
-    if (!token) return;
+  async function copyPairing(code) {
+    if (!code) return run("pair", true, true);
     try {
-      await navigator.clipboard.writeText(instruction(token));
+      await navigator.clipboard.writeText(instruction(code));
       setCopyStatus("已複製，請貼到自己的 Muse。");
     } catch {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
       const field = command.current;
-      if (!field) return;
+      if (code !== token) {
+        setCopyStatus("已產生指令，請再按一次「複製配對指令」。");
+        return;
+      }
+      if (!field) {
+        setCopyStatus("指令已產生，請再按「複製配對指令」或長按文字。");
+        return;
+      }
       field.focus();
       field.select();
       field.setSelectionRange(0, field.value.length);
@@ -59,7 +67,7 @@ export default function Muse({ visible, catalog, save, blocked }) {
       );
     }
   }
-  async function run(action, manual = true) {
+  async function run(action, manual = true, copy = false) {
     if (lock.current || blocked) return;
     const key = active || input.trim();
     if (!/^[a-f0-9]{64}$/.test(key)) {
@@ -69,7 +77,6 @@ export default function Muse({ visible, catalog, save, blocked }) {
     lock.current = true;
     wait(true);
     try {
-      const remote = await call(key);
       if (action !== "sync") {
         if (
           !window.confirm(
@@ -79,7 +86,9 @@ export default function Muse({ visible, catalog, save, blocked }) {
           )
         )
           return;
-        const result = await call(key, { revision: remote.revision, action });
+        const result = await call(key, { action });
+        if (action === "pair" && !result.token)
+          throw Error("沒有取得配對碼，請重試。");
         setCopyStatus("");
         show(result.token || "");
         tell(
@@ -87,8 +96,10 @@ export default function Muse({ visible, catalog, save, blocked }) {
             ? "請立即複製配對指令，離開設定後不再顯示。"
             : "已撤銷 Muse 權限。",
         );
+        if (copy && result.token) await copyPairing(result.token);
         return;
       }
+      const remote = await call(key);
       const base = (await loadFullImage(baseKey)) || [];
       const current = catalog.rows.map(metadata);
       const plan = merge(
@@ -145,7 +156,15 @@ export default function Muse({ visible, catalog, save, blocked }) {
           (remote.paired ? " · 已發行連線碼" : ""),
       );
     } catch (e) {
-      tell("同步未完成 · " + storageError(e));
+      tell(
+        (action === "sync"
+          ? "同步未完成"
+          : action === "pair"
+            ? "配對碼產生失敗"
+            : "撤銷失敗") +
+          " · " +
+          storageError(e),
+      );
     } finally {
       wait(false);
       lock.current = false;
@@ -220,7 +239,7 @@ export default function Muse({ visible, catalog, save, blocked }) {
         {!active
           ? "第 1 步 · 輸入網站管理碼，按「同意並啟用同步」。"
           : !token
-            ? "第 2 步 · 按「產生 Muse 配對指令」。離開設定後，舊指令不再顯示。重新產生會讓舊碼失效。"
+            ? "第 2 步 · 可直接按「複製配對指令」並確認產生新碼。離開設定後，舊指令不再顯示。重新產生會讓舊碼失效。"
             : "第 3 步 · 複製指令並貼到自己的 Muse。指令含讀寫權限，請勿公開。"}
       </small>
       <button
@@ -231,10 +250,10 @@ export default function Muse({ visible, catalog, save, blocked }) {
         產生 Muse 配對指令
       </button>
       <button
-        disabled={!token}
+        disabled={!active}
         aria-describedby="muse-step"
-        className={token ? "solid" : ""}
-        onClick={copyPairing}
+        className={active ? "solid" : ""}
+        onClick={() => copyPairing(token)}
       >
         複製配對指令
       </button>

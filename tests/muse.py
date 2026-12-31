@@ -13,8 +13,9 @@ with sync_playwright() as p:
         response={}
         if r.request.method=='POST':
             body=r.request.post_data_json
-            assert body['revision']==state['revision']
-            state['revision']+=1
+            if body['action']=='sync':
+                assert body['revision']==state['revision']
+                state['revision']+=1
             if body['action']=='sync':state['items']=body['items']
             if body['action']=='pair':
                 response['token']='a'*64
@@ -34,8 +35,8 @@ with sync_playwright() as p:
     assert state["items"][0]["name"]=="長褲" and 'image' not in state['items'][0] and 'notes' not in state['items'][0]
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.on("dialog",lambda d:d.accept())
-    assert copy.is_visible() and copy.is_disabled()
-    tap("產生 Muse 配對指令")
+    copy.click()
+    page.get_by_label("Muse 配對指令").wait_for()
     assert "a"*64 in page.get_by_label("Muse 配對指令").input_value()
     assert copy.is_enabled()
     page.evaluate("""Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copied=text}}})""")
@@ -50,7 +51,7 @@ with sync_playwright() as p:
     tap("衣櫥")
     tap("設定")
     copy.wait_for()
-    assert copy.is_disabled() and not page.get_by_label("Muse 配對指令").count()
+    assert copy.is_enabled() and not page.get_by_label("Muse 配對指令").count()
     tap("產生 Muse 配對指令")
     page.get_by_label("Muse 配對指令").wait_for()
     state['items'][0]['name']='黑色長褲'
@@ -59,7 +60,7 @@ with sync_playwright() as p:
     page.get_by_text('同步完成',exact=False).first.wait_for()
     tap("撤銷 Muse 權限")
     page.get_by_text("已撤銷 Muse 權限。").wait_for()
-    assert not state['paired'] and copy.is_disabled()
+    assert not state['paired'] and not page.get_by_label('Muse 配對指令').count()
     tap("衣櫥")
     page.get_by_role("button",name="黑色長褲",exact=True).first.wait_for()
     print("PASS mobile upload, privacy, pairing, import and revoke")

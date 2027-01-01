@@ -1,6 +1,6 @@
 {
   "name": "wardrobe-clean",
-  "version": "17.2.1",
+  "version": "17.2.2",
   "private": true,
   "dependencies": {
     "@mediapipe/tasks-vision": "0.10.32",

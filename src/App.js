@@ -119,7 +119,17 @@ const CITY_ALIASES = {
   "台東": "台東", "臺東": "台東", "taitung": "台東"
 };
 
+// City shortcuts use representative urban points. A name search for 新竹 can return 東港.
+const weatherPoints = new Map([
+  ["台北", [25.033, 121.5654, "台北市"]],
+  ["新竹", [24.8066, 120.9686, "新竹市"]],
+  ["新竹縣", [24.8387, 121.0177, "新竹縣竹北市"]],
+  ["竹北", [24.8387, 121.0177, "新竹縣竹北市"]],
+]);
+const emptyWeather = { tempC: null, feelsLikeC: null, humidity: null, code: null };
+
 function normalizeCityName(raw) {
+  if (String(raw || "").trim() === "新竹縣") return "新竹縣";
   const s = String(raw || '').trim().replace(/台/g, '臺').replace(/[縣市]$/u, '');
   if (!s) return '';
   const lower = s.toLowerCase();
@@ -503,12 +513,9 @@ function Wardrobe({initial}) {
   });
   const geminiKeyRef = useRef(geminiKey || "");
 
+  const weatherRequest = useRef(0);
   const [weather, setWeather] = useState({
-    city: "",
-    modeSource: "gps",
-    now: { tempC: null, feelsLikeC: null, humidity: null, code: null },
-    next: { tempC: null, feelsLikeC: null, humidity: null, code: null },
-    error: ""
+    city: "", modeSource: "gps", now: emptyWeather, next: emptyWeather, error: ""
   });
   const [weatherLoading, setWeatherLoading] = useState(false);
 
@@ -690,6 +697,7 @@ function Wardrobe({initial}) {
 
 
   function weatherCodeMeta(code, feelsLikeC) {
+    if (code == null) return { icon: "—", text: "暫無天氣" };
     const c = Number(code);
     let icon = "🌤️";
     let text = "晴時多雲";
@@ -706,7 +714,7 @@ function Wardrobe({initial}) {
     return { icon, text };
   }
 
-  async function fetchWeatherByLatLon(lat, lon, city, modeSource = "manual") {
+  async function fetchWeatherByLatLon(lat, lon) {
     const url =
       `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
       `&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code` +
@@ -715,6 +723,7 @@ function Wardrobe({initial}) {
     const r = await fetch(url);
     const j = await r.json();
     const cur = j?.current || {};
+    if (!r.ok || !Number.isFinite(cur.temperature_2m)) throw Error("天氣資料暫時無法使用，請重試");
     const nowData = {
       tempC: Number.isFinite(cur.temperature_2m) ? Math.round(cur.temperature_2m) : null,
       feelsLikeC: Number.isFinite(cur.apparent_temperature) ? Math.round(cur.apparent_temperature) : null,
@@ -727,12 +736,7 @@ function Wardrobe({initial}) {
     const ah = hourly.apparent_temperature || [];
     const rh = hourly.relative_humidity_2m || [];
     const wc = hourly.weather_code || [];
-    const nowDt = new Date();
-    const nextDt = new Date(nowDt.getTime() + 24 * 60 * 60 * 1000);
-    const y = nextDt.getFullYear();
-    const m = String(nextDt.getMonth() + 1).padStart(2, "0");
-    const d = String(nextDt.getDate()).padStart(2, "0");
-    const nextDate = `${y}-${m}-${d}`;
+    const nextDate = new Date(Date.now() + 32 * 3600000).toISOString().slice(0, 10); // tomorrow in UTC+8
     const targetHours = ["08:00", "09:00", "07:00", "12:00", "06:00"];
     let idx = -1;
     for (const hh of targetHours) { idx = times.findIndex((t) => String(t || "").startsWith(`${nextDate}T${hh}`)); if (idx >= 0) break; }
@@ -743,34 +747,62 @@ function Wardrobe({initial}) {
       humidity: idx >= 0 && Number.isFinite(rh[idx]) ? Math.round(rh[idx]) : null,
       code: idx >= 0 ? (wc[idx] ?? null) : null
     };
-    setWeather({ city, modeSource, now: nowData, next: nextData, error: "" });
-    if (nowData.feelsLikeC != null) { setMixTempC(String(nowData.feelsLikeC)); }
+    return { now: nowData, next: nextData, time: cur.time };
   }
 
-  async function fetchWeatherByCity(inputCity) {
-    const city = normalizeCityName(inputCity);
-    if (!city) throw new Error("請輸入城市名稱");
+  async function resolveCity(city) {
+    if (weatherPoints.has(city)) return weatherPoints.get(city);
     const q = encodeURIComponent(city);
     const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${q}&count=10&language=zh&format=json`);
-    const data = await res.json();
-    const results = Array.isArray(data?.results) ? data.results : [];
-    const picked = results.find((r) => (r.country_code === "TW" || r.country === "Taiwan")) || results[0];
-    if (!picked) throw new Error("查無此城市");
-    await fetchWeatherByLatLon(picked.latitude, picked.longitude, city, "manual");
-    setLocation(city);
-    setCustomCities((prev) => Array.from(new Set([city, ...prev])).slice(0, 8));
-    return city;
+    if (!res.ok) throw Error("城市查詢暫時無法使用");
+    const { results = [] } = await res.json();
+    const picked = results.find(r => r.country_code === "TW") || results[0];
+    if (!picked) throw Error("查無此城市，請確認名稱");
+    return [picked.latitude, picked.longitude, [picked.admin2, picked.admin3, picked.name].filter(Boolean).join(" · ")];
   }
 
   async function handleCitySearch(rawCity) {
+    const id = ++weatherRequest.current;
+    const city = normalizeCityName(rawCity);
+    const auto = city === "全部";
+    if (auto || weatherPoints.has(city)) setLocation(city);
+    let label = auto ? "目前位置" : city;
+    let modeSource = "manual";
     setWeatherLoading(true);
+    setWeather({ city: label, now: emptyWeather, next: emptyWeather, error: "" });
+    setMixTempC("");
     try {
-      await fetchWeatherByCity(rawCity);
-      setCityDraft("");
+      if (!city) throw Error("請輸入城市名稱");
+      let point;
+      if (auto) {
+        try {
+          const { coords } = await new Promise((resolve, reject) =>
+            navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000, maximumAge: 600000 }));
+          point = [coords.latitude, coords.longitude, "目前位置"];
+          modeSource = "gps";
+        } catch {
+          point = weatherPoints.get("台北");
+          modeSource = "fallback";
+        }
+      } else point = await resolveCity(city);
+      if (id !== weatherRequest.current) return;
+      label = point[2];
+      const result = await fetchWeatherByLatLon(point[0], point[1]);
+      if (id !== weatherRequest.current) return;
+      setWeather({ ...result, city: label, modeSource, error: "" });
+      setMixTempC(String(result.now.feelsLikeC ?? result.now.tempC));
+      if (!auto) {
+        setLocation(city);
+        setCustomCities(prev => Array.from(new Set([city, ...prev])).slice(0, 8));
+        setCityDraft("");
+      }
     } catch (e) {
-      setWeather((w) => ({ ...w, error: e?.message || "查無此城市" }));
+      if (id === weatherRequest.current) setWeather({
+        city: label, modeSource, now: emptyWeather, next: emptyWeather,
+        error: e.message?.startsWith("查無") || e.message?.startsWith("請輸入") ? e.message : "天氣資料暫時無法使用，請重試"
+      });
     } finally {
-      setWeatherLoading(false);
+      if (id === weatherRequest.current) setWeatherLoading(false);
     }
   }
 
@@ -836,29 +868,8 @@ function Wardrobe({initial}) {
     alert("已收藏並寫入時間軸");
   }
 
-  async function detectWeatherAuto() {
-    setWeatherLoading(true);
-    try {
-      let pos = null;
-      if (typeof navigator !== "undefined" && navigator.geolocation) {
-        try {
-          pos = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition((p) => resolve(p), (e) => reject(e), { enableHighAccuracy: false, timeout: 5000, maximumAge: 600000 }));
-        } catch {}
-      }
-      if (pos?.coords) {
-        const lat = pos.coords.latitude;
-        const lon = pos.coords.longitude;
-        await fetchWeatherByLatLon(lat, lon, weather?.city || "目前位置", "gps");
-      } else if (location && location !== "全部") {
-        await fetchWeatherByCity(location);
-      } else {
-        await fetchWeatherByCity("台北");
-      }
-    } catch (e) {
-      setWeather((w) => ({ ...w, error: e?.message || "天氣抓取失敗" }));
-    } finally {
-      setWeatherLoading(false);
-    }
+  function detectWeatherAuto() {
+    return handleCitySearch(location);
   }
 
   const getWeatherPack = (mode = "now") => {
@@ -884,9 +895,10 @@ function Wardrobe({initial}) {
     }
     return "";
   })();
-  const weatherDisplayCity = location === "全部"
-    ? (weather?.city || weather?.manualCity || "定位中")
-    : location;
+  const weatherDisplayCity = weather.city || (weatherLoading ? "定位中" : "未選城市");
+  const weatherSource = weather.modeSource === "fallback" ? "未取得定位，預設台北市" :
+    weather.modeSource === "gps" ? "GPS" : "指定城市";
+  const weatherInfo = [weatherSource, "Open-Meteo", weather.time?.replace("T", " ")].filter(Boolean).join(" · ");
 
   const closetFiltered = useMemo(() => {
     if (location === "全部") return closetSafe;
@@ -1789,7 +1801,7 @@ function Wardrobe({initial}) {
         <div>
             <div style={styles.segmentWrap}>
               {["全部", "台北", "新竹", ...customCities.filter((c) => !["台北", "新竹"].includes(c))].slice(0, 8).map((x) => (
-                <button key={x} style={styles.chip(location === x)} onClick={() => x === "全部" ? (setLocation("全部"), detectWeatherAuto()) : handleCitySearch(x)}>{x}</button>
+                <button key={x} style={styles.chip(location === x)} onClick={() => handleCitySearch(x)}>{x}</button>
               ))}
             </div>
 
@@ -1845,7 +1857,7 @@ function Wardrobe({initial}) {
                       padding: "8px 10px"
                     }}
                   >
-                    {tempDropAlert || (weather?.error ? weather.error : `${weather?.modeSource === "gps" ? "GPS" : "手動"}定位 · 已同步 ${weather?.city || ""} 天氣`)}
+                    {tempDropAlert || (weather?.error ? weather.error : weatherLoading ? "查詢中…" : weatherInfo)}
                   </div>
                 </div>
               </div>
@@ -1991,7 +2003,7 @@ function Wardrobe({initial}) {
           anchor:item=>openAnchors([item]),
           cutout:()=>setTab("cutout"),spin:()=>setTab("spin"), batch:openBatchImport, add:openAdd, toggle:toggleSelect,
           zoom:handleViewFullImage, edit:openEditItem, move:moveItem, remove:handleDeleteItem,
-          resetCity:()=>setLocation("全部")
+          resetCity:()=>handleCitySearch("全部")
         }}>
         {selectedItems.length > 0 && (
           <div className="closet-selection">
@@ -2789,7 +2801,7 @@ function Wardrobe({initial}) {
             <div style={{ display: "grid", gap: 8 }}>
               <div style={styles.segmentWrap}>
                 {["全部", "台北", "新竹", ...customCities.filter((c) => !["台北", "新竹"].includes(c))].slice(0, 8).map((x) => (
-                  <button key={x} style={styles.chip(location === x)} onClick={() => x === "全部" ? (setLocation("全部"), detectWeatherAuto()) : handleCitySearch(x)}>{x}</button>
+                  <button key={x} style={styles.chip(location === x)} onClick={() => handleCitySearch(x)}>{x}</button>
                 ))}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 8 }}>
@@ -2806,9 +2818,11 @@ function Wardrobe({initial}) {
             </div>
 
             <div style={{ fontWeight: 750, marginTop: 14 }}>天氣</div>
-            <div style={{ marginTop: 8, fontSize: 14 }}>{weatherCodeMeta(weather?.now?.code, weather?.now?.feelsLikeC).icon} {weather.city || "定位中"} · 體感 {weather?.now?.feelsLikeC ?? "--"}°C</div>
-            <div style={{ marginTop: 6, fontSize: 13, color: "rgba(0,0,0,0.55)" }}>
-              {weather.error ? weather.error : `溫度 ${weather?.now?.tempC ?? "--"}°C｜濕度 ${weather?.now?.humidity ?? "--"}%`}
+            <div role="status" style={{ marginTop: 8, fontSize: 14 }}>
+              {weatherLoading ? "查詢中…" : weather.error ? `${weatherDisplayCity} · ${weather.error}` : <>
+                {weatherCodeMeta(weather.now.code, weather.now.feelsLikeC).icon} {weatherDisplayCity} · 氣溫 {weather.now.tempC ?? "--"}°C · 體感 {weather.now.feelsLikeC ?? "--"}°C
+                <div style={{ marginTop: 6, fontSize: 12, color: "#76685e" }}>濕度 {weather.now.humidity ?? "--"}% · {weatherInfo}</div>
+              </>}
             </div>
             <button style={{ ...styles.btnGhost, marginTop: 8 }} onClick={detectWeatherAuto} disabled={weatherLoading}>{weatherLoading ? "定位中…" : "重新抓天氣"}</button>
           </div>

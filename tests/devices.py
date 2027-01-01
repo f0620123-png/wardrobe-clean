@@ -16,12 +16,16 @@ with sync_playwright() as p:
     a.add_init_script("""if(!localStorage.seed){localStorage.seed=1;localStorage.wg_closet=JSON.stringify(Array.from({length:118},(_,i)=>({id:'test'+i,name:'單品'+i,category:i?'下著':'上衣',location:'台北',image:document.createElement('canvas').toDataURL()})));localStorage.wg_notes=JSON.stringify([{id:'note',type:'idea',createdAt:100,text:'配色'}])}""")
     a.goto(base)
     tap(a,'設定')
+    a.locator("summary").filter(has_text="私人衣櫥").first.click()
     a.get_by_label('網站管理碼').fill('b'*64)
     tap(a,'同意並啟用同步')
+    a.locator("summary").filter(has_text="分享範圍").first.click()
     for label in ["衣物照片","收藏穿搭","穿搭日曆","身形與偏好","學習知識庫"]:
         a.get_by_role('checkbox',name=label,exact=True).check()
     tap(a,"套用並同步")
+    a.locator("summary").filter(has_text="上次同步").first.click()
     a.get_by_text("衣物照片 118",exact=False).first.wait_for()
+    a.locator("summary").filter(has_text="配對新裝置").first.click()
     tap(a,'產生一次性配對碼')
     code=a.get_by_label('一次性配對碼',exact=True).input_value()
     def request(key,body=None):
@@ -38,6 +42,7 @@ with sync_playwright() as p:
     f=second.frames[-1]
     f.locator('button[aria-label="設定"],input[aria-label="輸入裝置配對碼"]').first.wait_for()
     if f.get_by_label('設定',exact=True).count():tap(f,'設定')
+    if f.locator(".sync-panel").count(): f.locator("summary").filter(has_text="私人衣櫥").first.click()
     assert f.get_by_label('網站管理碼').count()==0
     f.get_by_label('輸入裝置配對碼').fill(code)
     tap(f,'連結私人衣櫥')
@@ -51,7 +56,9 @@ with sync_playwright() as p:
     tap(f,'收藏穿搭')
     tap(f,'今天穿這套')
     tap(f,'設定')
+    f.locator('.sync-panel > summary').click()
     tap(f,'立即同步')
+    f.locator("summary").filter(has_text="上次同步").first.click()
     f.get_by_text('收藏穿搭 1',exact=False).first.wait_for()
     assert len(request(admin)['items'])==118
     assert len(request(admin)['shared']['calendar'])==1
@@ -61,7 +68,7 @@ with sync_playwright() as p:
     tap(a,'重新讀取已配對裝置')
     tap(a,'解除授權')
     tap(f,'立即同步')
-    f.get_by_text('示範衣櫥',exact=False).or_(f.get_by_label('輸入裝置配對碼')).first.wait_for()
+    f.get_by_text('示範衣櫥',exact=False).or_(f.get_by_label('輸入裝置配對碼')).or_(f.locator('.sync-panel').filter(has_text='連結裝置')).first.wait_for()
     assert f.evaluate("()=>{try{return !localStorage.wg_private_device_v1}catch(e){return e.name==='SecurityError'}}")
     print('PASS isolated iframe, 118 photos, lessons, daily, round trip, revocation')
     b.close()

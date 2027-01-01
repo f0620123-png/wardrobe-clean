@@ -1,3 +1,4 @@
+import { ChevronDown, RefreshCw } from "lucide-react";
 import { Devices } from "./Devices";
 import {
   deviceKey,
@@ -394,225 +395,313 @@ export default function Muse({
             : "私人衣櫥 · " + (message || "已連結")}
       </small>
     ) : null;
-  if (embedded && !deviceKey) return <Devices />;
-  return (
-    <fieldset disabled={busy || blocked} className="muse-settings">
-      <Devices owner={active} />
-      {!deviceKey && (
-        <>
-          <strong>Muse 雙向同步</strong>
-          <small>
-            將衣櫥單品的名稱、分類、地點、顏色與衣物特徵同步到私人 Vercel
-            儲存空間。預設只同步單品文字。第一次同步前建議先備份。
-          </small>
-          {!active && (
-            <input
-              type="password"
-              autoComplete="off"
-              aria-label="網站管理碼"
-              placeholder="貼上網站管理碼，請勿交給 Muse"
-              value={input}
-              onChange={(e) => type(e.target.value)}
-            />
-          )}
-          <fieldset
-            style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-            disabled={!!draft || !!pending}
-          >
-            <MuseCenter snapshot={active ? snapshot : null} act={manage} />
-          </fieldset>
-        </>
-      )}
-      {last && (
-        <div className="muse-stats">
-          <small>
-            上次成功同步 · {new Date(last.time).toLocaleString("zh-TW")}
-          </small>
-          <div>
-            衣物 {last.count} 件{" "}
-            {Object.entries(last.counts).map(([k, n]) => (
-              <span key={k}>
-                {" "}
-                · {labels[k]} {n}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
-      {!deviceKey && active && (
-        <div className="muse-options">
-          <strong>分享給 Muse</strong>
-          <small>
-            選擇要同步的資料，再按「套用並同步」。照片只分享衣櫥預覽圖；不傳原圖、試穿照、分身、教材圖片及金鑰。知識庫含靈感文字、教材規則和喜好回饋。
-          </small>
-          {Object.entries(labels).map(([k, title]) => {
-            const flags = draft ?? stored(consentKey, []);
-            return (
-              <label key={k}>
-                <input
-                  type="checkbox"
-                  checked={flags.includes(k)}
-                  onChange={(e) => {
-                    select(
-                      e.target.checked
-                        ? [...flags, k]
-                        : flags.filter((v) => v !== k),
-                    );
-                    setPending(null);
-                    choose({});
-                  }}
-                />
-                {title}
-              </label>
-            );
-          })}
-          {!draft &&
-            last &&
-            Object.keys(last.counts).some(
-              (k) => !stored(consentKey, []).includes(k),
-            ) && (
-              <small>
-                雲端有其他裝置開啟的分享。重新套用將只保留本頁勾選的項目。
-              </small>
-            )}
-          {!draft && last && Object.keys(last.counts).length > 0 && (
-            <button
-              onClick={() => {
-                select([]);
-                setPending(null);
-              }}
-            >
-              取消全部額外分享
-            </button>
-          )}
-          {draft && <button onClick={() => select(null)}>取消變更</button>}
-        </div>
-      )}
-      {pending?.conflicts.map(({ id, here, there, group }) => (
-        <div key={id}>
-          <b>選擇保留版本</b>
-          {[
-            ["local", "網站", here],
-            ["remote", "Muse", there],
-          ].map(([value, title, row]) => (
-            <label key={value} style={{ display: "block" }}>
-              <input
-                name={id}
-                type="radio"
-                checked={choices[id] === value}
-                onChange={() => choose({ ...choices, [id]: value })}
-              />
-              {title} ·{" "}
-              {group
-                ? labels[group] + " · " + (row ? JSON.stringify(row) : "已刪除")
-                : describe(row)}
-            </label>
-          ))}
-        </div>
-      ))}
-      <button
-        className="solid"
-        disabled={pending?.conflicts.some((c) => !choices[c.id])}
-        onClick={() => run("sync")}
-      >
-        {busy
-          ? "處理中…"
-          : draft
-            ? failed
-              ? "重試套用並同步"
-              : "套用並同步"
-            : failed
-              ? "重試同步"
+  const claimOnly = embedded && !deviceKey;
+  const reviews = snapshot?.management?.queue?.length || 0;
+  const status = busy
+    ? "同步中…"
+    : pending
+      ? "需選擇版本"
+      : failed
+        ? "同步失敗"
+        : draft
+          ? "分享待套用"
+          : reviews && active
+            ? reviews + " 筆待審"
+            : deviceKey
+              ? "已配對"
               : active
-                ? "立即同步"
-                : "同意並啟用同步"}
-      </button>
-      {message && <small role="status">{message}</small>}
-      {failed && active && !draft && retry > 3 && (
-        <small>已自動重試 3 次，請檢查連線後手動重試。</small>
-      )}
-      {failed && active && !draft && retry > 0 && retry <= 3 && (
-        <small>將自動重試（第 {retry} 次，共 3 次）</small>
-      )}
-      {!deviceKey && (
-        <>
-          <strong>1 · Muse 對話</strong>
-          <small>配對指令不含憑證。已取得 Muse 安全輸入頁面可跳過此步。</small>
-          <button onClick={copyPairing}>複製配對指令</button>
-          {copyStatus && <small role="status">{copyStatus}</small>}
-          {fallback === "instruction" && (
-            <textarea
-              aria-label="Muse 配對指令"
-              readOnly
-              value={instruction}
-              rows={5}
-              onFocus={(e) => e.target.select()}
-            />
-          )}
-          <strong>2 · Muse 安全憑證頁面</strong>
-          <small>
-            {!active ? "請先輸入網站管理碼並啟用同步。" : ""}
-            若曾在聊天貼過舊碼，請換發新碼。只將新碼貼到 Muse 官方安全頁面的
-            Token 欄，不要貼進對話或提供網站管理碼。
-          </small>
-          <button
-            className="solid"
-            disabled={!active}
-            onClick={() => run("pair")}
-          >
-            換發並複製新憑證
-          </button>
-          {active && token && (
+                ? "已啟用"
+                : claimOnly
+                  ? "連結裝置"
+                  : last
+                    ? "恢復同步"
+                    : "設定";
+  return (
+    <details className="sync-panel">
+      <summary>
+        <RefreshCw size={17} />
+        <strong>私人衣櫥與 Muse</strong>
+        <span role="status">{status}</span>
+        <ChevronDown size={18} />
+      </summary>
+      {claimOnly ? (
+        <Devices />
+      ) : (
+        <fieldset disabled={busy || blocked} className="muse-settings">
+          {!active && (
             <>
-              <small>離開設定後無法再次複製這組憑證。請先完成貼上。</small>
-              <button onClick={() => copySecret(token)}>複製新憑證</button>
-              {secretStatus && <small role="status">{secretStatus}</small>}
-              {fallback === "secret" && (
+              <details className="sync-group">
+                <summary>用配對碼連結這台裝置</summary>
+                <Devices />
+              </details>
+              <strong>{last ? "恢復主裝置同步" : "在主裝置啟用同步"}</strong>
+              <small>
+                同步名稱、分類、地點、顏色與衣物特徵至私人 Vercel 儲存空間。
+                {last ? "沿用原分享設定。" : "預設只同步文字，建議先備份。"}
+              </small>
+              {!active && (
                 <input
                   type="password"
-                  aria-label="Muse 安全頁面專用憑證"
                   autoComplete="off"
-                  readOnly
-                  value={token}
-                  onFocus={(e) => e.target.select()}
+                  aria-label="網站管理碼"
+                  placeholder="貼上網站管理碼，請勿交給 Muse"
+                  value={input}
+                  onChange={(e) => type(e.target.value)}
                 />
               )}
-              <button
-                onClick={() => {
-                  show("");
-                  setSecretStatus("");
-                  setFallback("");
-                }}
-              >
-                已貼上，清除此頁的憑證
-              </button>
             </>
+          )}
+          {pending?.conflicts.map(({ id, here, there, group }) => (
+            <div key={id}>
+              <b>選擇保留版本</b>
+              {[
+                ["local", "網站", here],
+                ["remote", "Muse", there],
+              ].map(([value, title, row]) => (
+                <label key={value} style={{ display: "block" }}>
+                  <input
+                    name={id}
+                    type="radio"
+                    checked={choices[id] === value}
+                    onChange={() => choose({ ...choices, [id]: value })}
+                  />
+                  {title} ·{" "}
+                  {group
+                    ? labels[group] +
+                      " · " +
+                      (row ? JSON.stringify(row) : "已刪除")
+                    : describe(row)}
+                </label>
+              ))}
+            </div>
+          ))}
+          <button
+            className="solid"
+            disabled={pending?.conflicts.some((c) => !choices[c.id])}
+            onClick={() => run("sync")}
+          >
+            {busy
+              ? "處理中…"
+              : draft
+                ? failed
+                  ? "重試套用並同步"
+                  : "套用並同步"
+                : failed
+                  ? "重試同步"
+                  : active
+                    ? "立即同步"
+                    : last
+                      ? "恢復同步"
+                      : "同意並啟用同步"}
+          </button>
+          {message && <small role="status">{message}</small>}
+          {failed && active && !draft && retry > 3 && (
+            <small>已自動重試 3 次，請檢查連線後手動重試。</small>
+          )}
+          {failed && active && !draft && retry > 0 && retry <= 3 && (
+            <small>將自動重試（第 {retry} 次，共 3 次）</small>
+          )}
+          {last && (
+            <details className="sync-group">
+              <summary>
+                上次同步{" "}
+                {new Date(last.time).toLocaleString("zh-TW", {
+                  month: "numeric",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: false,
+                })}{" "}
+                · {last.count} 件
+              </summary>
+              <div className="muse-stats">
+                <div>
+                  衣物 {last.count} 件{" "}
+                  {Object.entries(last.counts).map(([k, n]) => (
+                    <span key={k}>
+                      {" "}
+                      · {labels[k]} {n}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </details>
           )}
           {active && (
+            <details className="sync-group">
+              <summary>
+                {deviceKey ? "檢視或解除配對" : "配對新裝置與管理授權"}
+              </summary>
+              <Devices owner={active} />
+            </details>
+          )}
+          {!deviceKey && active && (
+            <details className="sync-group">
+              <summary>分享範圍{draft ? " · 待套用" : ""}</summary>
+              <div className="muse-options">
+                <strong>分享給 Muse</strong>
+                <small>
+                  選擇要同步的資料，再按「套用並同步」。照片只分享衣櫥預覽圖；不傳原圖、試穿照、分身、教材圖片及金鑰。知識庫含靈感文字、教材規則和喜好回饋。
+                </small>
+                {Object.entries(labels).map(([k, title]) => {
+                  const flags = draft ?? stored(consentKey, []);
+                  return (
+                    <label key={k}>
+                      <input
+                        type="checkbox"
+                        checked={flags.includes(k)}
+                        onChange={(e) => {
+                          select(
+                            e.target.checked
+                              ? [...flags, k]
+                              : flags.filter((v) => v !== k),
+                          );
+                          setPending(null);
+                          choose({});
+                        }}
+                      />
+                      {title}
+                    </label>
+                  );
+                })}
+                {!draft &&
+                  last &&
+                  Object.keys(last.counts).some(
+                    (k) => !stored(consentKey, []).includes(k),
+                  ) && (
+                    <small>
+                      雲端有其他裝置開啟的分享。重新套用將只保留本頁勾選的項目。
+                    </small>
+                  )}
+                {!draft && last && Object.keys(last.counts).length > 0 && (
+                  <button
+                    onClick={() => {
+                      select([]);
+                      setPending(null);
+                    }}
+                  >
+                    取消全部額外分享
+                  </button>
+                )}
+                {draft && (
+                  <button onClick={() => select(null)}>取消變更</button>
+                )}
+              </div>
+            </details>
+          )}
+          {!deviceKey && (
             <>
-              <small>
-                此分頁修改衣櫥後及回到分頁時自動同步。關閉分頁後可能需要重新輸入管理碼。停止同步不會撤銷
-                Muse 的權限。
-              </small>
-              <button onClick={() => run("revoke")}>撤銷 Muse 權限</button>
-              <button
-                onClick={() => {
-                  sessionStorage.removeItem(sessionKey);
-                  enable("");
-                  select(null);
-                  fail(false);
-                  setRetry(0);
-                  show("");
-                  setPending(null);
-                  tell("已停止本分頁同步。");
-                }}
-              >
-                停止本分頁同步
-              </button>
+              <details className="sync-group">
+                <summary>
+                  每日推薦、學習與審核
+                  {active && reviews > 0 && " · " + reviews + " 筆待審"}
+                </summary>
+                <fieldset
+                  style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+                  disabled={!!draft || !!pending}
+                >
+                  <MuseCenter
+                    snapshot={active ? snapshot : null}
+                    act={manage}
+                  />
+                </fieldset>
+              </details>
+              <details className="sync-group">
+                <summary>Muse 連接器與憑證</summary>
+                <div className="sync-actions">
+                  <strong>1 · Muse 對話</strong>
+                  <small>
+                    配對指令不含憑證。已取得 Muse 安全輸入頁面可跳過此步。
+                  </small>
+                  <button onClick={copyPairing}>複製配對指令</button>
+                  {copyStatus && <small role="status">{copyStatus}</small>}
+                  {fallback === "instruction" && (
+                    <textarea
+                      aria-label="Muse 配對指令"
+                      readOnly
+                      value={instruction}
+                      rows={5}
+                      onFocus={(e) => e.target.select()}
+                    />
+                  )}
+                  <strong>2 · Muse 安全憑證頁面</strong>
+                  <small>
+                    {!active ? "請先輸入網站管理碼並啟用同步。" : ""}
+                    若曾在聊天貼過舊碼，請換發新碼。只將新碼貼到 Muse
+                    官方安全頁面的 Token 欄，不要貼進對話或提供網站管理碼。
+                  </small>
+                  <button
+                    className="solid"
+                    disabled={!active}
+                    onClick={() => run("pair")}
+                  >
+                    換發並複製新憑證
+                  </button>
+                  {active && token && (
+                    <>
+                      <small>
+                        離開設定後無法再次複製這組憑證。請先完成貼上。
+                      </small>
+                      <button onClick={() => copySecret(token)}>
+                        複製新憑證
+                      </button>
+                      {secretStatus && (
+                        <small role="status">{secretStatus}</small>
+                      )}
+                      {fallback === "secret" && (
+                        <input
+                          type="password"
+                          aria-label="Muse 安全頁面專用憑證"
+                          autoComplete="off"
+                          readOnly
+                          value={token}
+                          onFocus={(e) => e.target.select()}
+                        />
+                      )}
+                      <button
+                        onClick={() => {
+                          show("");
+                          setSecretStatus("");
+                          setFallback("");
+                        }}
+                      >
+                        已貼上，清除此頁的憑證
+                      </button>
+                    </>
+                  )}
+                  {active && (
+                    <>
+                      <small>
+                        此分頁修改衣櫥後及回到分頁時自動同步。關閉分頁後可能需要重新輸入管理碼。停止同步不會撤銷
+                        Muse 的權限。
+                      </small>
+                      <button onClick={() => run("revoke")}>
+                        撤銷 Muse 權限
+                      </button>
+                    </>
+                  )}
+                </div>
+              </details>
+              {active && (
+                <button
+                  onClick={() => {
+                    sessionStorage.removeItem(sessionKey);
+                    enable("");
+                    select(null);
+                    fail(false);
+                    setRetry(0);
+                    show("");
+                    setPending(null);
+                    tell("已停止本分頁同步。");
+                  }}
+                >
+                  停止本分頁同步
+                </button>
+              )}
             </>
           )}
-        </>
+        </fieldset>
       )}
-    </fieldset>
+    </details>
   );
 }

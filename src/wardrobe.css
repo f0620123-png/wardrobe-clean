@@ -1532,9 +1532,7 @@ body:has(.type-sheet[open]){overflow:hidden}
 .virtual-actions{display:flex;gap:10px}
 .virtual-actions button{flex:1;background:#f5f0eb;color:#735749;border:0;border-radius:28px;padding:12px 2px;font-size:14px;min-height:44px}
 .virtual-actions button:first-child{background:#805e50;color:white}
-.muse-settings {
-  display:grid;
-  gap:12px;
+.sync-panel {
   min-width:0;
   margin:12px 0;
   padding:18px;
@@ -1565,3 +1563,18 @@ body:has(.type-sheet[open]){overflow:hidden}
 .mc-change{display:grid;gap:6px;white-space:pre-wrap;margin:10px 0}
 .mc-change del{color:#826d61}
 .mc input[type=checkbox]{width:18px;height:18px;vertical-align:middle;accent-color:#805e50}
+.sync-panel > summary,.sync-group > summary {
+  display:flex;align-items:center;gap:9px;cursor:pointer;list-style:none;
+}
+.sync-panel > summary::-webkit-details-marker,.sync-group > summary::-webkit-details-marker {display:none}
+.sync-panel > summary span {margin-left:auto;color:#805e50;font-size:14px}
+.sync-panel[open] > summary svg:last-child {transform:rotate(180deg)}
+.sync-panel .muse-settings,.sync-actions {
+  display:grid;gap:12px;min-width:0;margin:0;padding:0;border:0;grid-template-columns:minmax(0,1fr)
+}
+.sync-panel .muse-settings {padding-top:14px}
+.sync-group {border-top:1px solid var(--line);min-width:0}
+.sync-group > summary {min-height:44px;padding-top:6px;font-size:15px;font-weight:600}
+.sync-group > summary::after {content:"＋";margin-left:auto;color:#805e50}
+.sync-group[open] > summary::after {content:"−"}
+.sync-panel .devices {margin:8px 0}

@@ -38,6 +38,10 @@ with sync_playwright() as p:
     page.goto(sys.argv[1],wait_until='domcontentloaded')
     def tap(title):page.get_by_role('button',name=title,exact=True).first.click()
     tap("設定")
+    panel=page.locator(".sync-panel")
+    assert panel.bounding_box()["height"] < 90 and not panel.locator("input:visible").count()
+    page.locator("summary").filter(has_text="私人衣櫥").first.click()
+    page.locator("summary").filter(has_text="Muse 連接器").first.click()
     copy=page.get_by_role("button",name="複製配對指令",exact=True)
     copy.wait_for()
     assert copy.is_enabled()
@@ -49,6 +53,7 @@ with sync_playwright() as p:
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     page.on("dialog",lambda d:d.accept())
     page.evaluate("""Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.copied=text}}})""")
+    page.locator("summary").filter(has_text="每日推薦、學習").first.click()
     tap("複製男裝學習指令")
     task=page.evaluate("window.copied")
     assert 'Threads' in task and 'Instagram' in task and 'b'*64 not in task
@@ -71,6 +76,10 @@ with sync_playwright() as p:
     assert not secret.count() and state['paired']
     tap("衣櫥")
     tap("設定")
+    panel=page.locator(".sync-panel")
+    assert panel.bounding_box()["height"] < 90 and not panel.locator("input:visible").count()
+    page.locator("summary").filter(has_text="私人衣櫥").first.click()
+    page.locator("summary").filter(has_text="Muse 連接器").first.click()
     copy.wait_for()
     assert not page.get_by_role("button",name="複製新憑證",exact=True).count()
     state['items'][0]['name']='黑色長褲'
@@ -78,6 +87,9 @@ with sync_playwright() as p:
     tap("立即同步")
     page.get_by_text('同步完成',exact=False).first.wait_for()
     assert not state['sharing']
+
+    page.locator("summary").filter(has_text="分享範圍").first.click()
+    page.locator("summary").filter(has_text="上次同步").first.click()
     for label in ["衣物照片","收藏穿搭","穿搭日曆","身形與偏好","學習知識庫"]:
         page.get_by_role('checkbox',name=label,exact=True).check()
     tap("套用並同步")
